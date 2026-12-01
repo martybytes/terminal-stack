@@ -34,6 +34,12 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
   `prune-index-shards.mjs` now removes unreferenced shards on every start, before the engine
   loads (`index shard prune:` in the log; `AGENTMEMORY_PRUNE_INDEX_SHARDS=false` turns it off),
   and the worker heap defaults to 4 GB.
+- **agentmemory's engine no longer creeps up without bound (12/01/2026).** With 522 MB of state
+  on disk the iii engine still climbed from 2.2 GB to 5.1 GB in 22 minutes and kept going. It was
+  glibc malloc fragmentation, not data: the engine rewrites whole scopes from 21 threads.
+  `MALLOC_ARENA_MAX=2` is now the default, and the engine levels off around 3.2 GB.
+  `AGENTMEMORY_III_OBSERVABILITY=false` turns iii's in-memory traces, metrics and logs off; it
+  was tested here and made no difference, so the default stays on.
 - **No more `can't change option: zle` from the bash shims.** fzf's zsh init now loads only when
   stdin is a terminal; without one it printed that twice for every shim run with redirected stdin.
 - **The installers no longer print every file's full diff (12/01/2026).** The final `chezmoi apply -v`

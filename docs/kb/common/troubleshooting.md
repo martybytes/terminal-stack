@@ -132,12 +132,21 @@ trimmed on every start once it passes 64 MB; the log line `insights compaction:`
 reports what happened.
 
 The second runaway was orphaned search-index shards: 385 files, 738 MB of
-`mem%3Aindex%3Abm25%3A{bm25,vectors}%3Aidx_…` from index saves cut short when
-the node worker hit its 2 GB heap (`FATAL ERROR: Reached heap limit` in the
-log). The engine held 6.9 GB. Each crash left more orphans behind. They are now removed on every start (log line
-`index shard prune:`), and the worker heap defaults to 4 GB. Many `idx_`
-generations with old dates in `ls -laS` mean the prune is off or failing. A hung engine (process alive, `livez` dead) restarts the
-container after 15 minutes. Detail and tuning: the agentmemory stack README.
+`mem%3Aindex%3Abm25%3A{bm25,vectors}%3Aidx_…`, left behind each time the node
+worker died (`FATAL ERROR: Reached heap limit` in the log) with a save
+unfinished. The engine held 6.9 GB. They are now removed on every start (log
+line `index shard prune:`), and the worker heap defaults to 4 GB. Many `idx_`
+generations with old dates in `ls -laS` mean the prune is off or failing.
+
+The third was allocator fragmentation. An engine far larger than
+`state_store.db` that keeps climbing for half an hour after a restart is not
+data: compare `RssAnon` in its `/proc/<pid>/status` with
+`du -sh /data/state_store.db`. With 522 MB on disk it went from 2.2 GB to
+5.1 GB in 22 minutes and kept going. `MALLOC_ARENA_MAX=2`, now the default,
+held it flat at 3.2 GB.
+
+A hung engine (process alive, `livez` dead) restarts the container after 15
+minutes. Detail and tuning: the agentmemory stack README.
 
 An engine in trouble dead-letters the LLM jobs in flight: 455 within ten
 minutes on 11/04/2026, the week the engine was growing towards its OOM kill.

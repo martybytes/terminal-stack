@@ -97,6 +97,16 @@ EOF
 # cause of the engine's 27-29 GB OOM kills; that was mem:insights, see the
 # compaction step below. agentmemory's own log lines go straight to stderr
 # and do not depend on logs_console_output.
+#
+# AGENTMEMORY_III_OBSERVABILITY=false turns the engine's in-memory traces,
+# metrics and logs off. Diagnosis on 12/01/2026: with 520 MB of state on disk,
+# the engine's anonymous heap still grew about 120 MB a minute (2.5 GB to
+# 4.3 GB in 15 minutes) after a restart. The memory exporter keeps whatever it
+# collects in process. Default stays on until that is confirmed as the cause.
+if [ "${AGENTMEMORY_III_OBSERVABILITY:-true}" = "false" ]; then
+  sed -i 's/^      enabled: true$/      enabled: false/; s/^      metrics_enabled: true$/      metrics_enabled: false/; s/^      logs_enabled: true$/      logs_enabled: false/' "$III_CONFIG"
+  echo "agentmemory: iii observability disabled (AGENTMEMORY_III_OBSERVABILITY=false)"
+fi
 chown "$RUN_AS" "$III_CONFIG"
 
 if [ ! -s "$HMAC_FILE" ]; then

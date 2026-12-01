@@ -1275,10 +1275,17 @@ An unchanged repeated stop should produce a skipped summary job and no new provi
   insights compaction and removes shard files no manifest references. It removes nothing unless the
   manifest decodes and every shard it lists is on disk. The log line `index shard prune:` reports
   what it did. `AGENTMEMORY_PRUNE_INDEX_SHARDS=false` turns it off. The worker heap
-  (`AGENTMEMORY_NODE_OPTIONS`) now defaults to `--max-old-space-size=4096`, because 2048 was not
-  enough to serialize a 67-million-character index on top of everything else held in memory. To
-  check by hand, with the server stopped:
+  (`AGENTMEMORY_NODE_OPTIONS`) now defaults to `--max-old-space-size=4096`; at 2048 it died 11
+  times in one day. It still reached 4 GB once, inside `JSON.parse` during startup work, so the
+  heap limit is a margin, not the root cause. To check by hand, with the server stopped:
   `docker run --rm -v ts-agentmemory-data:/data:ro -v "$PWD:/s:ro" node:22-alpine node /s/prune-index-shards.mjs /data/state_store.db --dry-run`.
+- **The engine runs with `MALLOC_ARENA_MAX=2`.** It rewrites whole scopes from 21 threads
+  (`mem:semantic` 32 MB, `mem:insights` 36 MB, graph shards), and glibc's default per-thread arenas
+  fragment under that. On 12/01/2026, with 522 MB on disk, it climbed from 2.2 GB to 5.1 GB in 22
+  minutes and kept going. With two arenas it rose to 3.2 GB and stayed flat. Check with `RssAnon`
+  in the engine's `/proc/<pid>/status` against `du -sh /data/state_store.db`.
+  `AGENTMEMORY_III_OBSERVABILITY=false` turns iii's in-memory traces, metrics and logs off; it made
+  no difference here, so it stays on by default.
 - **`mem:insights` is compacted before the engine starts.** The engine keeps every state scope in
   memory. agentmemory 0.9.29 stored the whole concept cluster (twice) and every matching fact id on
   each insight, about 280 KB apiece, so the scope reached 1.0 GB for 4,824 insights, the engine
