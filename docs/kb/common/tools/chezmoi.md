@@ -27,6 +27,7 @@ Keeps dotfiles in a git "source tree" and renders them into `$HOME`. This repo
 |---|---|
 | `chezmoi diff` | preview pending WSL-side changes |
 | `chezmoi apply -v` | apply; runs the Windows-sync hook at the end |
+| `ls ~/.local/state/terminal-stack/apply-*.diff` | the full diff each install applied (the installers print only a summary) |
 | `chezmoi re-add ~/.zshrc` | capture a hand-edit of a managed target back to source |
 | `chezmoi source-path` | print the clone path |
 | `chezmoi managed` | list every managed target |
