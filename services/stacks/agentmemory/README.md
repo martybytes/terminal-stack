@@ -1265,6 +1265,20 @@ An unchanged repeated stop should produce a skipped summary job and no new provi
   for `AGENTMEMORY_ENGINE_HANG_SECONDS` (default 900, `0` turns it off) straight. Only after `livez`
   has answered once, and never for a short miss: a busy event loop misses `livez` for minutes while
   perfectly healthy.
+- **Orphaned search-index shards are removed before the engine starts.** agentmemory saves the
+  BM25 and vector indexes as 2 MB shards under a new generation id, publishes the new manifest in
+  `mem:index:bm25`, and only then deletes the previous generation. A worker that dies mid-save (a
+  JavaScript heap OOM) leaves its shards behind, nothing ever references or removes them, and the
+  engine loads them all. On 11/30/2026 there were 385 orphaned shard files (738 MB) next to 70 MB of
+  live index. The engine sat at 6.9 GB, and the worker hit its heap limit 11 times that day, each
+  crash stranding another generation. `prune-index-shards.mjs` runs from the entrypoint after the
+  insights compaction and removes shard files no manifest references. It removes nothing unless the
+  manifest decodes and every shard it lists is on disk. The log line `index shard prune:` reports
+  what it did. `AGENTMEMORY_PRUNE_INDEX_SHARDS=false` turns it off. The worker heap
+  (`AGENTMEMORY_NODE_OPTIONS`) now defaults to `--max-old-space-size=4096`, because 2048 was not
+  enough to serialize a 67-million-character index on top of everything else held in memory. To
+  check by hand, with the server stopped:
+  `docker run --rm -v ts-agentmemory-data:/data:ro -v "$PWD:/s:ro" node:22-alpine node /s/prune-index-shards.mjs /data/state_store.db --dry-run`.
 - **`mem:insights` is compacted before the engine starts.** The engine keeps every state scope in
   memory. agentmemory 0.9.29 stored the whole concept cluster (twice) and every matching fact id on
   each insight, about 280 KB apiece, so the scope reached 1.0 GB for 4,824 insights, the engine

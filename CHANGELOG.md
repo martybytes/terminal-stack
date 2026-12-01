@@ -27,6 +27,13 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Fixed
 
+- **agentmemory no longer piles up stale search-index copies (12/01/2026).** Each index save
+  writes a new 2 MB-shard generation and deletes the old one only once the new one is published,
+  so a worker killed mid-save by a 2 GB heap OOM stranded a whole generation, and the iii engine
+  loaded them all: 385 orphaned files (738 MB), engine at 6.9 GB, 11 worker crashes in one day.
+  `prune-index-shards.mjs` now removes unreferenced shards on every start, before the engine
+  loads (`index shard prune:` in the log; `AGENTMEMORY_PRUNE_INDEX_SHARDS=false` turns it off),
+  and the worker heap defaults to 4 GB.
 - **No more `can't change option: zle` from the bash shims.** fzf's zsh init now loads only when
   stdin is a terminal; without one it printed that twice for every shim run with redirected stdin.
 - **The installers no longer print every file's full diff (12/01/2026).** The final `chezmoi apply -v`
