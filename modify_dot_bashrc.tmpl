@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+# modify_dot_bashrc -- splice ONE marker block into ~/.bashrc, byte-preserving
+# every other byte. Omarchy only (.chezmoiignore).
+#
+# ~/.bashrc on Omarchy is Omarchy's: it sources $OMARCHY_PATH/default/bash/rc,
+# and other tools (set-ssh-permissions, installers) append blocks of their own.
+# Owning it whole-file would delete all of that with nothing in `chezmoi diff`
+# to say so -- the failure this repo has met three times. So: one block, ours,
+# and `stackShell = zsh` REMOVES it, returning the file to its exact bytes.
+#
+# The block only sources ~/.config/terminal-stack/bashrc, which holds the shims.
+# Keeping the logic out of here means changing a shim never rewrites ~/.bashrc.
+#
+# chezmoi hands the current file on stdin and installs stdout. Binary I/O both
+# ways: text mode would translate line endings on a CRLF host.
+import sys
+
+BEGIN = "# ---- terminal-stack-bash-start ----"
+END = "# ---- terminal-stack-bash-end ----"
+BLOCK = (
+    BEGIN + "\n"
+    "# The stack's commands (tstack, ws, doc, cc...) for bash. Managed by\n"
+    "# terminal-stack (modify_dot_bashrc.tmpl); `tstack config shell zsh` removes\n"
+    "# this block. Anything outside it is yours and is never touched.\n"
+    '[[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/terminal-stack/bashrc" ]] && \\\n'
+    '  source "${XDG_CONFIG_HOME:-$HOME/.config}/terminal-stack/bashrc"\n' + END + "\n"
+)
+WANT = {{ if eq (index . "stackShell" | default "zsh") "bash" }}True{{ else }}False{{ end }}
+
+
+def splice(current: str, want: bool) -> str:
+    start = current.find(BEGIN + "\n")
+    if start != -1 and (start == 0 or current[start - 1] == "\n"):
+        stop = current.find(END, start)
+        if stop != -1:
+            stop += len(END)
+            if current[stop : stop + 1] == "\n":
+                stop += 1
+            if want:
+                # Replace in place: the block keeps its position in the file.
+                return current[:start] + BLOCK + current[stop:]
+            # Removing: also take the one blank line we put in front of it.
+            if current[start - 2 : start] == "\n\n":
+                start -= 1
+            return current[:start] + current[stop:]
+    if not want:
+        return current
+    if not current:
+        return BLOCK
+    sep = "\n" if current.endswith("\n") else "\n\n"
+    return current + sep + BLOCK
+
+
+if __name__ == "__main__":
+    data = sys.stdin.buffer.read().decode("utf-8")
+    sys.stdout.buffer.write(splice(data, WANT).encode("utf-8"))

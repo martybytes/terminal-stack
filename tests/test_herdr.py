@@ -496,6 +496,26 @@ def test_auto_is_the_shell_the_stack_configures_not_the_login_shell(monkeypatch)
 def test_omarchy_gets_zsh_even_though_its_login_shell_is_bash(monkeypatch):
     monkeypatch.setattr(plat, "kind", lambda: plat.LINUX)
     monkeypatch.setattr(plat, "is_omarchy", lambda: True)
+    monkeypatch.setattr(store, "get", lambda key, default=None: default)
+    assert herdr.auto_shell() == "zsh"
+
+
+def test_omarchy_that_chose_bash_gets_bash_panes(monkeypatch):
+    """`stackShell = bash` puts the stack's commands in bash, so a pane follows."""
+    monkeypatch.setattr(plat, "kind", lambda: plat.LINUX)
+    monkeypatch.setattr(plat, "is_omarchy", lambda: True)
+    monkeypatch.setattr(
+        store, "get", lambda key, default=None: "bash" if key == "stackShell" else default
+    )
+    assert herdr.auto_shell() == "bash"
+
+
+def test_stack_shell_bash_means_nothing_off_omarchy(monkeypatch):
+    monkeypatch.setattr(plat, "kind", lambda: plat.LINUX)
+    monkeypatch.setattr(plat, "is_omarchy", lambda: False)
+    monkeypatch.setattr(
+        store, "get", lambda key, default=None: "bash" if key == "stackShell" else default
+    )
     assert herdr.auto_shell() == "zsh"
 
 

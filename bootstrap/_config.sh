@@ -1489,7 +1489,7 @@ TS_MIRROR_DATA_KEYS="
     ccTtsSummarizer ccTtsTemplateError ccTtsTemplatePermission ccTtsTemplateQuestion 
     ccTtsTemplateWaiting ccTtsVoicePool leaderChord tmuxPrefix windowsUsername
     weztermMux weztermRestore atuinEnabled starshipPreset headroomEnabled headroomCursorMode
-    cavemanEnabled agentmemoryEnabled playwrightEnabled memoryBackend herdrConfig herdrShell
+    cavemanEnabled agentmemoryEnabled playwrightEnabled memoryBackend herdrConfig herdrShell stackShell
     promptTransient promptTransientStyle promptNewline
     sshServer sshTargets sshWindowsPort sshWslPort sshPasswordAuth sshScope sshAgentBridge
 "
@@ -1802,6 +1802,23 @@ ts_atuin_set() {
     ts_data_set atuinEnabled "$1"
     local cz; if cz="$(ts_chezmoi_bin)"; then "$cz" init >/dev/null 2>&1 || true; fi
     ts_mirror_windows_config
+}
+
+# ── the stack's shell (Omarchy) ─────────────────────────────────────────────────
+# "zsh"  -> the default: the stack lives in ~/.zshrc, as it always has.
+# "bash" -> modify_dot_bashrc adds one marker block to ~/.bashrc that sources
+#           ~/.config/terminal-stack/bashrc, whose functions delegate to zsh.
+# Neither value runs chsh. Only Omarchy renders the block (.chezmoiignore).
+ts_stack_shell_get() {
+    local v; v="$(ts_data_get stackShell 2>/dev/null || true)"
+    case "$v" in zsh|bash) echo "$v" ;; *) echo zsh ;; esac
+}
+
+# ts_stack_shell_set <zsh|bash> — persist and regenerate, like ts_atuin_set.
+ts_stack_shell_set() {
+    case "$1" in zsh|bash) ;; *) echo "ts_stack_shell_set: expected zsh|bash" >&2; return 2 ;; esac
+    ts_data_set stackShell "$1"
+    local cz; if cz="$(ts_chezmoi_bin)"; then "$cz" init >/dev/null 2>&1 || true; fi
 }
 
 # ── herdr's managed config ──────────────────────────────────────────────────────

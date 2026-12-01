@@ -189,6 +189,34 @@ def check_shell_integration(report: Report) -> None:
             "~/.zshrc has no 'doc' command (source predates the doc feature)",
             "run: tstack update",
         )
+    check_bash_shims(report)
+
+
+def check_bash_shims(report: Report) -> None:
+    """On an Omarchy that chose bash, ~/.bashrc must carry the block and the
+    shim file must be there for it to source. Silent everywhere else: no other
+    target has a bash half, and reporting "ok" there would claim one.
+    """
+    if not plat.is_omarchy() or store.get("stackShell", "zsh") != "bash":
+        return
+    bashrc = Path.home() / ".bashrc"
+    body = bashrc.read_text(encoding="utf-8", errors="replace") if bashrc.is_file() else ""
+    if "terminal-stack-bash-start" not in body:
+        report.fail(
+            "bashrc",
+            "stackShell is bash but ~/.bashrc has no terminal-stack block",
+            "run: chezmoi apply",
+        )
+        return
+    xdg = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    if not (Path(xdg) / "terminal-stack" / "bashrc").is_file():
+        report.fail(
+            "bashrc",
+            "~/.bashrc sources ~/.config/terminal-stack/bashrc, which is missing",
+            "run: chezmoi apply",
+        )
+        return
+    report.ok("bashrc", "~/.bashrc has the terminal-stack block (stack commands in bash)")
 
 
 def check_tools_on_path(report: Report) -> None:

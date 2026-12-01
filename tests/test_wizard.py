@@ -58,12 +58,20 @@ def _clean_env(monkeypatch, tmp_path):
     for name in AMBIENT:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("TERMINAL_STACK_DIR", str(ROOT))
+    # Not Omarchy, whatever box runs this: Omarchy adds a question (the stack
+    # shell), which shifts every scripted answer after it. Set-but-empty means
+    # "this host has no ID" (_detect.sh / plat.distro), so the live
+    # /etc/os-release is never read. The shell tests opt back in themselves.
+    monkeypatch.setenv("TS_DISTRO_ID", "")
+    monkeypatch.setenv("TS_DISTRO_LIKE", "")
+    flow.plat.clear_distro_cache()
     monkeypatch.setattr(store, "chezmoi_data", lambda: {})
     monkeypatch.setattr(store, "mirror", lambda: {})
     monkeypatch.setattr(store, "mirror_path", lambda: None)
     store.clear_cache()
     yield
     store.clear_cache()
+    flow.plat.clear_distro_cache()
 
 
 # --------------------------------------------------------------- the console
@@ -1196,3 +1204,55 @@ def test_config_agents_repair_reaches_the_command_that_does_it(monkeypatch):
     calls.clear()
     assert config_cmd.main(["agents", "headroom", "on", "byok"]) == 0
     assert calls == [["headroom", "on", "byok"]], "the Cursor mode is a third argument"
+
+
+# ------------------------------------------------------------- stack shell
+
+
+class _ShellAsker:
+    """Records the one question `_shell` may ask, and answers with its default."""
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    def choose(self, title, options, default, intro=""):
+        self.asked.append(title)
+        return default
+
+
+def test_the_shell_question_is_asked_on_omarchy_and_defaults_to_bash(monkeypatch):
+    monkeypatch.setattr(flow.plat, "is_omarchy", lambda: True)
+    ask = _ShellAsker()
+    assert flow._shell(ask) == "bash"
+    assert len(ask.asked) == 1
+
+
+def test_the_shell_question_is_never_asked_off_omarchy(monkeypatch):
+    """Everywhere else the stack is zsh and there is nothing to choose."""
+    monkeypatch.setattr(flow.plat, "is_omarchy", lambda: False)
+    monkeypatch.setenv("TS_SHELL", "bash")
+    ask = _ShellAsker()
+    assert flow._shell(ask) == "zsh"
+    assert ask.asked == []
+
+
+def test_a_saved_shell_survives_a_re_run(monkeypatch):
+    """Same trap as the tmux prefix: a re-run must default to what was chosen."""
+    monkeypatch.setattr(flow.plat, "is_omarchy", lambda: True)
+    monkeypatch.setattr(store, "chezmoi_data", lambda: {"stackShell": "zsh"})
+    store.clear_cache()
+    assert flow._shell(_ShellAsker()) == "zsh"
+
+
+def test_ts_shell_skips_the_question(monkeypatch):
+    monkeypatch.setattr(flow.plat, "is_omarchy", lambda: True)
+    monkeypatch.setenv("TS_SHELL", "zsh")
+    ask = _ShellAsker()
+    assert flow._shell(ask) == "zsh"
+    assert ask.asked == []
+
+
+def test_the_shell_answer_is_emitted(tmp_path):
+    names = dict(emit.SHELL_NAMES)
+    assert names["TS_WIZ_SHELL"] == "shell"
+    assert dict(emit.JSON_NAMES)["StackShell"] == "shell"
