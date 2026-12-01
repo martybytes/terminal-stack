@@ -51,6 +51,8 @@ ENV AGENTMEMORY_III_VERSION=${III_VERSION} \
 # applies to the directory COPY creates too, and a 0644 directory cannot be
 # entered, so node reports the file as missing.
 COPY compact-insights.mjs /usr/local/lib/agentmemory/compact-insights.mjs
+# Offline removal of orphaned search-index shards (imports the codec above).
+COPY prune-index-shards.mjs /usr/local/lib/agentmemory/prune-index-shards.mjs
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/agentmemory-entrypoint.sh
 
 EXPOSE 3111 3113

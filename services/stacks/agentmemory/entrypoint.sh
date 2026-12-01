@@ -135,6 +135,22 @@ if [ "$COMPACT_MIN_BYTES" -gt 0 ] && [ -f "$INSIGHTS_FILE" ]; then
   fi
 fi
 
+# Remove search-index shards that no manifest references. agentmemory writes
+# each index save as a new shard generation and deletes the old one only after
+# the new manifest is published, so a worker killed mid-save (a heap OOM)
+# strands a whole generation, and the engine loads every stranded file. On
+# 11/30/2026 that was 738 MB of orphans next to 70 MB of live index, with the
+# engine at 6.9 GB. Like the compaction above, this is only safe before the
+# engine starts. It removes nothing unless the manifest decodes and every shard
+# it lists is on disk. AGENTMEMORY_PRUNE_INDEX_SHARDS=false turns it off.
+if [ "${AGENTMEMORY_PRUNE_INDEX_SHARDS:-true}" != "false" ] && [ -d "$DATA_DIR/state_store.db" ]; then
+  if gosu "$RUN_AS" node /usr/local/lib/agentmemory/prune-index-shards.mjs "$DATA_DIR/state_store.db" > /tmp/prune-index-shards.out 2>&1; then
+    echo "agentmemory: index shard prune: $(cat /tmp/prune-index-shards.out)"
+  else
+    echo "agentmemory: index shard prune failed, starting unchanged: $(cat /tmp/prune-index-shards.out)" >&2
+  fi
+fi
+
 SKIP_RECOVERY_FILE="/data/.skip-next-llm-recovery"
 if [ -e "$SKIP_RECOVERY_FILE" ]; then
   [ -f "$SKIP_RECOVERY_FILE" ] && [ ! -L "$SKIP_RECOVERY_FILE" ] || {

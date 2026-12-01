@@ -80,7 +80,11 @@ services:
       AGENTMEMORY_LLM_QUEUE: "${AGENTMEMORY_LLM_QUEUE:-agentmemory-llm}"
       AGENTMEMORY_LLM_RECOVERY_BATCH_SIZE: "${AGENTMEMORY_LLM_RECOVERY_BATCH_SIZE:-25}"
       AGENTMEMORY_GRAPH_STORAGE_V2: "${AGENTMEMORY_GRAPH_STORAGE_V2:-true}"
-      NODE_OPTIONS: "${AGENTMEMORY_NODE_OPTIONS:---max-old-space-size=2048}"
+      # 4096, not 2048. Saving the search index serializes it whole (67M
+      # characters on 11/30/2026) on top of everything else resident, and a
+      # worker that hits the heap limit mid-save strands a shard generation
+      # (see prune-index-shards.mjs). At 2048 it OOM'd 11 times in one day.
+      NODE_OPTIONS: "${AGENTMEMORY_NODE_OPTIONS:---max-old-space-size=4096}"
     volumes:
       - ts-agentmemory-data:/data
     healthcheck:
