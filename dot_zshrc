@@ -1645,7 +1645,12 @@ command -v zoxide >/dev/null && eval "$(zoxide init zsh)"
 # fzf --zsh exists from fzf 0.48+ (March 2024); older apt fzf prints
 # `unknown option: --zsh` on stderr. Redirect inside the process substitution
 # so the source just no-ops on older versions.
-command -v fzf    >/dev/null && source <(fzf --zsh 2>/dev/null)
+# Only with a terminal on stdin. Without one zsh cannot turn ZLE on, and fzf's
+# script restores its options on the way out -- zle among them -- which printed
+# "(eval):1: can't change option: zle" twice for every non-tty interactive zsh:
+# every bash shim run with redirected stdin (~/.config/terminal-stack/bashrc).
+# Its widgets need a terminal anyway, so nothing is lost.
+[[ -t 0 ]] && command -v fzf >/dev/null && source <(fzf --zsh 2>/dev/null)
 # fzf look & feel. Deliberately portable: no --preview here, because Ctrl-R and
 # Alt-C have nothing useful to preview and a broken preview command breaks the
 # widget. The Ctrl-T file preview is added separately, only when bat is present.

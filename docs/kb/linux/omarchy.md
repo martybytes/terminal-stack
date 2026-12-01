@@ -79,7 +79,8 @@ tstack config shell zsh     # back to zsh only; ~/.bashrc returns to what it was
 
 With bash, one block in `~/.bashrc` sources `~/.config/terminal-stack/bashrc`.
 The commands there run the zsh versions behind the scenes, so zsh stays
-installed. Zsh-only: the transient prompt, syntax highlighting, atuin's Ctrl+R.
+installed. Past prompts collapse to `❯ cmd` in bash too (`tstack config prompt
+transient`). Zsh-only: syntax highlighting, atuin's Ctrl+R.
 `c` and `cy` stay Omarchy's.
 
 The zsh base here is **omarchy-zsh**, not oh-my-zsh -- Omarchy's own package, so

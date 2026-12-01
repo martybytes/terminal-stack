@@ -107,7 +107,16 @@ drift. Commands that change directory (`ws`, `wsp`, `wspu`, `wsw`, `wsloc`,
 child's final directory back on fd 3, and bash `cd`s there. The cost is one zsh
 start per command, and zsh stays installed as a background dependency.
 
-What stays zsh-only: the transient prompt, `zshaddhistory`'s secret filter,
+**The transient prompt works in bash too**, with the same setting and styles
+(`tstack config prompt transient`). It is the one thing in the bash file that is
+not a shim, because a prompt cannot be delegated. Enter records the exact line
+(`bind -x`), then `PS0` moves up over the prompt and reprints `❯ cmd`. History
+can't stand in for that: `HISTCONTROL=ignoreboth` drops repeated and
+space-prefixed commands. What can't be measured reliably keeps the full
+prompt, never a wrong command: a continued (`\`) or multi-line command, a line
+abandoned with Ctrl+C, readline's own isearch, and vi mode.
+
+What stays zsh-only: `zshaddhistory`'s secret filter,
 syntax highlighting, and atuin's Ctrl+R (`atuin init bash` needs bash-preexec
 or ble.sh loaded before Omarchy's starship init, which the stack cannot
 order from a block at the foot of `~/.bashrc`). The prompt itself is the same in
