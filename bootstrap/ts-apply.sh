@@ -28,6 +28,7 @@
 #   ts-apply.sh --overwrite  back up every conflict and take the stack's version
 #   ts-apply.sh --check      report conflicts and exit; change nothing
 #   ts-apply.sh -v           pass -v to the final apply
+#   ts-apply.sh --summary    list what the apply changes; full diff to a file
 set -euo pipefail
 
 _dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,11 +38,13 @@ _dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 OVERWRITE=0
 CHECK=0
 VERBOSE=""
+SUMMARY=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --overwrite) OVERWRITE=1 ;;
         --check)     CHECK=1 ;;
         -v|--verbose) VERBOSE="-v" ;;
+        --summary)   SUMMARY=1 ;;
         -h|--help)
             sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
             exit 0 ;;
@@ -129,6 +132,51 @@ ts_apply_take_ours() {
     "$CZ" apply --force --no-tty -- "$@"
 }
 
+# What the installers print instead of `chezmoi apply -v`.
+#
+# -v printed the full diff of every file -- ~6,000 lines on a fresh install,
+# most of it the entire text of NEW files -- and buried the few lines that
+# matter: the run-script notes, the warnings, and "Next:". What is worth
+# showing is which EXISTING files change, because those are somebody else's
+# bytes; new files are a count. The whole diff still exists, in a file, for
+# anyone who wants to read it -- it cannot be recomputed after the apply.
+# $HOME shortened to ~, but only when the path really starts with it. On Git
+# Bash chezmoi reports C:\Users\... while $HOME is /c/Users/..., and blindly
+# prefixing "~" printed "~C:\Users\..." (caught by the Windows CI runner).
+ts_apply_tilde() {
+    case "$1" in
+        "$HOME"/*) printf '~%s\n' "${1#"$HOME"}" ;;
+        *)         printf '%s\n' "$1" ;;
+    esac
+}
+
+ts_apply_summary() {
+    local status dir log added=0 line
+    local -a modified=()
+    status="$("$CZ" status --path-style absolute --exclude scripts 2>/dev/null)" || return 0
+    [ -n "$status" ] || { echo "$INFO nothing to change; every file is current."; return 0; }
+    while IFS= read -r line; do
+        case "${line:1:1}" in
+            A) added=$((added + 1)) ;;
+            M|D) modified+=("${line:3}") ;;
+        esac
+    done <<< "$status"
+    dir="${XDG_STATE_HOME:-$HOME/.local/state}/terminal-stack"
+    log="$dir/apply-$(date +%Y%m%d-%H%M%S).diff"
+    if mkdir -p "$dir" 2>/dev/null \
+        && "$CZ" diff --no-pager --exclude scripts > "$log" 2>/dev/null; then
+        :
+    else
+        log=""
+    fi
+    echo "$INFO applying: $added new file(s), ${#modified[@]} existing file(s) updated"
+    if [ "${#modified[@]}" -gt 0 ]; then
+        for line in "${modified[@]}"; do echo "      $(ts_apply_tilde "$line")"; done
+    fi
+    [ -n "$log" ] && echo "      full diff: $(ts_apply_tilde "$log")"
+    return 0
+}
+
 # The general apply, once nothing is left to ask about.
 #
 # The re-check is not paranoia: if anything still counted as a conflict, a plain
@@ -144,6 +192,7 @@ ts_apply_finish() {
         echo "   Re-run 'tstack apply', or 'tstack apply --overwrite' to take ours." >&2
         exit 4
     fi
+    [ "$SUMMARY" -eq 1 ] && ts_apply_summary
     exec "$CZ" apply $VERBOSE
 }
 

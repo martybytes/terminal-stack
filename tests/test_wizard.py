@@ -343,6 +343,17 @@ def test_the_review_lists_the_answers_the_prompt_scope_pinned():
     text = "\n".join(console.captured)
     assert "Scope            prompt" in text
     assert "Everything else  left alone" in text
+    assert "Stack shell" not in text, "off Omarchy there is no shell choice to list"
+
+
+def test_the_prompt_scope_review_lists_the_pinned_stack_shell_on_omarchy(monkeypatch):
+    """The prompt scope never asks the shell question, but on Omarchy the pinned
+    answer still adds a block to ~/.bashrc -- so the review has to say so."""
+    monkeypatch.setattr(flow.plat, "is_omarchy", lambda: True)
+    console = Console.scripted([])
+    flow.review(console, flow.Answers(profile="prompt", shell="bash"))
+    text = "\n".join(console.captured)
+    assert "Stack shell      bash" in text
 
 
 def test_quitting_the_review_returns_nothing(monkeypatch):
@@ -717,7 +728,7 @@ def test_ts_services_skips_the_question(monkeypatch):
 
 
 def test_the_services_question_is_skipped_when_no_stack_is_enabled(monkeypatch):
-    """"Neither" turns off both the proxy and the memory, so there is nothing to
+    """ "Neither" turns off both the proxy and the memory, so there is nothing to
     start and nothing to ask about."""
     _full_run(monkeypatch, TS_MEMORY_BACKEND="off")
     console = Console.scripted([])
@@ -959,7 +970,9 @@ def _cmd(argv, monkeypatch, answers=None, quit_it=False):
         cmd.flow, "collect_apps", lambda console, ask=None: answers or flow.Answers()
     )
     monkeypatch.setattr(cmd.flow, "review", lambda console, a: None)
-    monkeypatch.setattr(cmd.flow, "confirm", lambda console, a, assume_yes, **kw: None if quit_it else a)
+    monkeypatch.setattr(
+        cmd.flow, "confirm", lambda console, a, assume_yes, **kw: None if quit_it else a
+    )
     return cmd.main(argv)
 
 
@@ -1003,7 +1016,9 @@ def test_only_apps_skips_the_review_entirely(monkeypatch, tmp_path):
 
     reviewed: list[int] = []
     _no_terminal(monkeypatch, cmd)
-    monkeypatch.setattr(cmd.flow, "collect_apps", lambda console, ask=None: flow.Answers(apps=["eza"]))
+    monkeypatch.setattr(
+        cmd.flow, "collect_apps", lambda console, ask=None: flow.Answers(apps=["eza"])
+    )
     monkeypatch.setattr(cmd.flow, "confirm", lambda *a, **k: reviewed.append(1))
     out = tmp_path / "a.sh"
     assert cmd.main(["--only", "apps", "--emit", "sh", "--out", str(out)]) == 0
@@ -1021,7 +1036,9 @@ def test_no_review_skips_the_confirm_loop(monkeypatch, tmp_path):
 
     _no_terminal(monkeypatch, cmd)
     confirmed: list[int] = []
-    monkeypatch.setattr(cmd.flow, "collect", lambda c, ask_terminals=False, ask=None: flow.Answers())
+    monkeypatch.setattr(
+        cmd.flow, "collect", lambda c, ask_terminals=False, ask=None: flow.Answers()
+    )
     monkeypatch.setattr(cmd.flow, "review", lambda c, a: None)
     monkeypatch.setattr(cmd.flow, "confirm", lambda *a, **k: confirmed.append(1))
     assert cmd.main(["--no-review"]) == 0
@@ -1166,7 +1183,9 @@ def test_ts_assume_yes_works_on_the_direct_path_too(monkeypatch, tmp_path):
 
     seen: list[bool] = []
     _no_terminal(monkeypatch, cmd)
-    monkeypatch.setattr(cmd.flow, "collect", lambda c, ask_terminals=False, ask=None: flow.Answers(asked=3))
+    monkeypatch.setattr(
+        cmd.flow, "collect", lambda c, ask_terminals=False, ask=None: flow.Answers(asked=3)
+    )
     monkeypatch.setattr(
         cmd.flow, "confirm", lambda c, a, assume_yes, **kw: (seen.append(assume_yes), a)[1]
     )

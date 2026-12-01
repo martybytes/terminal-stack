@@ -23,6 +23,15 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Fixed
 
+- **The installers no longer print every file's full diff (12/01/2026).** The final `chezmoi apply -v`
+  dumped ~6,000 lines on a fresh install and buried the warnings and the "Next:" lines. The
+  installers now print how many files are new, name each EXISTING file that changes, and save the
+  full diff to `~/.local/state/terminal-stack/apply-<timestamp>.diff` (`ts-apply.sh --summary`).
+- **`~/uv.lock` is no longer deployed into your home directory.** It was the one repo-root file
+  missing from `.chezmoiignore`; a test now fails on any root file that is neither a chezmoi source
+  entry nor ignored. An existing `~/uv.lock` is stray and safe to delete.
+- **The `prompt`-scope review now lists the stack shell on Omarchy.** It is pinned rather than asked
+  there, but still adds a block to `~/.bashrc`, and "everything else left alone" said otherwise.
 - **atuin failed on Ubuntu 22.04 with "GLIBC_2.39 not found" (11/24/2026, Linux).** The
   GitHub-release fallback fetched upstream's `-unknown-linux-gnu` build, which links the
   glibc of whatever runner built it — newer than 22.04's 2.35. Every fallback that has one

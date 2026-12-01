@@ -489,6 +489,9 @@ def test_auto_is_the_shell_the_stack_configures_not_the_login_shell(monkeypatch)
         (plat.LINUX, "zsh"),
         (plat.WSL, "zsh"),
     ):
+        # Not Omarchy, and not this machine's saved stackShell: on an Omarchy
+        # dev box that chose bash, the live store answered for the test.
+        monkeypatch.setattr(plat, "is_omarchy", lambda: False)
         monkeypatch.setattr(plat, "kind", lambda k=kind: k)
         assert herdr.auto_shell() == expected, kind
 

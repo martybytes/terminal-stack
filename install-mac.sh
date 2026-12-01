@@ -260,9 +260,9 @@ if [ ! -f "$TOML" ]; then
 fi
 
 # 5. chezmoi apply
-echo "$INFO Running chezmoi apply -v"
+echo "$INFO Running chezmoi apply"
 APPLY_RC=0
-bash "$TARGET_DIR/bootstrap/ts-apply.sh" -v </dev/null || APPLY_RC=$?
+bash "$TARGET_DIR/bootstrap/ts-apply.sh" --summary </dev/null || APPLY_RC=$?
 if [ "$APPLY_RC" = 4 ]; then
     # Conflicts, explained above, nothing written. Everything else installed.
     echo "$INFO Everything else is installed. Re-run the apply once you have decided."

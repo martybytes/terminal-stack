@@ -1423,6 +1423,11 @@ def review(console: Console, answers: Answers) -> None:
     console.say(f"    Prompt           {answers.starship}")
     if answers.profile == PROFILE_PROMPT:
         console.say(f"    Theme            {theme_label}")
+        # Pinned rather than asked on this scope, and it still changes a file
+        # (~/.bashrc gains one block), so it is listed -- "left alone" below
+        # must not be the only thing the review says about it.
+        if plat.is_omarchy():
+            console.say(f"    Stack shell      {answers.shell} (login shell left alone)")
         console.say("    Everything else  left alone (no tools, no configs, no agents)")
         return
     console.say(f"    For development  {answers.development}")

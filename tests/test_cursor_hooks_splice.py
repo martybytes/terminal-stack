@@ -265,3 +265,70 @@ def test_ts_apply_does_not_count_a_modify_target_as_a_conflict(tmp_path):
     assert ".zshrc" in out
     assert ".cursor/hooks.json" not in out, "a spliced file is re-spliced, never asked about"
     assert ".tmux.conf" not in out, "column 2 alone is a plain pending change"
+
+
+# --- ts-apply.sh --summary: what the installers print instead of -v ----------
+# -v dumped the full diff of every file (~6,000 lines on a fresh install) and
+# buried the lines that matter. --summary names the EXISTING files that change,
+# counts the new ones, and keeps the full diff in a file.
+
+FAKE_CHEZMOI_SUMMARY = """#!/usr/bin/env bash
+case "$1" in
+  status)
+    printf ' A %s/.zshrc\\n' "$FAKE_HOME"
+    printf ' A %s/.config/terminal-stack/bashrc\\n' "$FAKE_HOME"
+    printf ' M %s/.bashrc\\n' "$FAKE_HOME"
+    ;;
+  diff) echo "THE FULL DIFF" ;;
+  apply) echo "applied:$*" ;;
+  *) exit 0 ;;
+esac
+"""
+
+
+@pytest.mark.skipif(BASH is None, reason="needs bash")
+def test_ts_apply_summary_names_changed_files_and_saves_the_diff(tmp_path):
+    fake = tmp_path / "chezmoi"
+    fake.write_text(FAKE_CHEZMOI_SUMMARY, encoding="utf-8")
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "FAKE_HOME": str(home),
+        "XDG_STATE_HOME": str(home / ".local/state"),
+        "TERMINAL_STACK_CHEZMOI": str(fake),
+        "NO_COLOR": "1",
+    }
+    got = subprocess.run(
+        [BASH, str(ROOT / "bootstrap/ts-apply.sh"), "--summary"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+        start_new_session=True,
+    )
+    out = got.stdout + got.stderr
+    assert got.returncode == 0, out
+    assert "2 new file(s), 1 existing file(s) updated" in out
+    # On Git Bash chezmoi's paths are C:\... while $HOME is /c/..., so the ~
+    # shortening cannot apply there; what must never happen is "~C:\...".
+    assert "~C:" not in out
+    if os.name != "nt":
+        assert "~/.bashrc" in out
+    else:
+        assert ".bashrc" in out
+    assert ".zshrc" not in out, "new files are a count, not a list"
+    assert "THE FULL DIFF" not in out, "the diff goes to a file, not the screen"
+    assert "applied:apply" in out and "-v" not in out.split("applied:")[1]
+    logs = list((home / ".local/state/terminal-stack").glob("apply-*.diff"))
+    assert len(logs) == 1 and "THE FULL DIFF" in logs[0].read_text(encoding="utf-8")
+
+
+def test_the_installers_apply_quietly():
+    for name in ("install-linux.sh", "install-mac.sh", "install-wsl.sh"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert 'ts-apply.sh" --summary </dev/null' in text, name
+        assert 'ts-apply.sh" -v' not in text, name
