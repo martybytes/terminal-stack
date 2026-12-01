@@ -313,7 +313,13 @@ def test_ts_apply_summary_names_changed_files_and_saves_the_diff(tmp_path):
     out = got.stdout + got.stderr
     assert got.returncode == 0, out
     assert "2 new file(s), 1 existing file(s) updated" in out
-    assert "~/.bashrc" in out
+    # On Git Bash chezmoi's paths are C:\... while $HOME is /c/..., so the ~
+    # shortening cannot apply there; what must never happen is "~C:\...".
+    assert "~C:" not in out
+    if os.name != "nt":
+        assert "~/.bashrc" in out
+    else:
+        assert ".bashrc" in out
     assert ".zshrc" not in out, "new files are a count, not a list"
     assert "THE FULL DIFF" not in out, "the diff goes to a file, not the screen"
     assert "applied:apply" in out and "-v" not in out.split("applied:")[1]

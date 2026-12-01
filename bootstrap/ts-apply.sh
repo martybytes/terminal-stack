@@ -140,6 +140,16 @@ ts_apply_take_ours() {
 # showing is which EXISTING files change, because those are somebody else's
 # bytes; new files are a count. The whole diff still exists, in a file, for
 # anyone who wants to read it -- it cannot be recomputed after the apply.
+# $HOME shortened to ~, but only when the path really starts with it. On Git
+# Bash chezmoi reports C:\Users\... while $HOME is /c/Users/..., and blindly
+# prefixing "~" printed "~C:\Users\..." (caught by the Windows CI runner).
+ts_apply_tilde() {
+    case "$1" in
+        "$HOME"/*) printf '~%s\n' "${1#"$HOME"}" ;;
+        *)         printf '%s\n' "$1" ;;
+    esac
+}
+
 ts_apply_summary() {
     local status dir log added=0 line
     local -a modified=()
@@ -161,9 +171,9 @@ ts_apply_summary() {
     fi
     echo "$INFO applying: $added new file(s), ${#modified[@]} existing file(s) updated"
     if [ "${#modified[@]}" -gt 0 ]; then
-        for line in "${modified[@]}"; do echo "      ~${line#"$HOME"}"; done
+        for line in "${modified[@]}"; do echo "      $(ts_apply_tilde "$line")"; done
     fi
-    [ -n "$log" ] && echo "      full diff: ~${log#"$HOME"}"
+    [ -n "$log" ] && echo "      full diff: $(ts_apply_tilde "$log")"
     return 0
 }
 
