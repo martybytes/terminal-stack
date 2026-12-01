@@ -147,8 +147,16 @@ def auto_shell() -> str:
     road: it is what `dot_zshrc` is. Windows is pwsh, where `$PROFILE` is the
     file the stack owns. That is the whole map -- four platforms, two answers,
     and neither is "whatever /etc/passwd says".
+
+    Except where Omarchy chose bash (`stackShell = bash`): there the stack's
+    commands live in bash as shims, so a herdr pane follows that choice and
+    stays the same machine Super+Return opens.
     """
-    return "pwsh" if plat.kind() == plat.WINDOWS else "zsh"
+    if plat.kind() == plat.WINDOWS:
+        return "pwsh"
+    if plat.is_omarchy() and store.get("stackShell", "zsh") == "bash":
+        return "bash"
+    return "zsh"
 
 
 def _hand_written_shell(text: str) -> str | None:

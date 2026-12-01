@@ -254,7 +254,12 @@ common_login_shell_zsh() {
                 echo "$INFO Login shell: leaving $current_shell alone — Omarchy is bash-first."
                 echo "      Its aliases, functions and shell init live in \$OMARCHY_PATH/default/bash/rc,"
                 echo "      and chsh would silently take all of that away."
-                echo "      To use the stack's zsh here: run 'zsh -l', or point your terminal at it."
+                if [ "${TS_WIZ_SHELL:-zsh}" = bash ]; then
+                    echo "      The stack's commands (tstack, ws, doc, cc*) arrive in bash as shims;"
+                    echo "      zsh is still installed, because those shims run it behind the scenes."
+                else
+                    echo "      To use the stack's zsh here: run 'zsh -l', or point your terminal at it."
+                fi
                 ;;
         esac
         return 0

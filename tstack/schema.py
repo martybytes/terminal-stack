@@ -209,6 +209,20 @@ SETTINGS: tuple[Setting, ...] = (
         flags=frozenset({STANDALONE, SHELL}),
     ),
     Setting(
+        "stackShell",
+        "Shell the stack's commands live in",
+        "choice",
+        "shell",
+        "zsh",
+        options=("zsh", "bash"),
+        note=(
+            "bash = Omarchy's own shell keeps working, and tstack/ws/doc/cc* reach it "
+            "as shims over zsh; zsh = the full stack. Omarchy only; never changes the "
+            "login shell"
+        ),
+        flags=frozenset({STANDALONE, SHELL}),
+    ),
+    Setting(
         "herdrConfig",
         "Managed herdr config",
         "choice",
@@ -226,7 +240,8 @@ SETTINGS: tuple[Setting, ...] = (
         "auto",
         options=("auto", "zsh", "bash", "pwsh", "login"),
         note=(
-            "auto = the shell this stack configures here (pwsh on Windows, zsh elsewhere), "
+            "auto = the shell this stack configures here (pwsh on Windows, bash on an Omarchy "
+            "that chose it, zsh elsewhere), "
             "not the login shell; login = herdr's own default"
         ),
         flags=frozenset({STANDALONE}),

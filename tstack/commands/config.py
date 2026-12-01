@@ -36,6 +36,7 @@ Usage:
   tstack config tmux <chord>       the tmux prefix
   tstack config restore <on|off>   reopen the last session on launch
   tstack config atuin <on|off>     atuin owns Ctrl+R
+  tstack config shell <zsh|bash>   the shell the stack's commands live in (Omarchy)
   tstack config herdr <on|off>     the managed herdr config
   tstack config herdr shell <v>    which shell a herdr pane runs (auto|zsh|bash|pwsh|login)
   tstack config memory <backend>   agentmemory | headroom | none | status
@@ -71,6 +72,7 @@ NATIVE = (
     "tmux",
     "restore",
     "atuin",
+    "shell",
     "memory",
     "agents",
     "ghostty",
@@ -227,6 +229,9 @@ def show(out: Out) -> int:
         _row("newline", store.get("promptNewline", "off"), "tstack config prompt newline on|off")
     )
     out.say(_row("atuin", store.get("atuinEnabled", "off"), "tstack config atuin on|off"))
+    # Omarchy alone: everywhere else the stack is zsh and there is no choice.
+    if plat.is_omarchy():
+        out.say(_row("shell", store.get("stackShell", "zsh"), "tstack config shell zsh|bash"))
     # Every platform, unlike the ghostty row below: herdr runs on all four, so
     # the setting means something wherever this is read.
     out.say(_row("herdr", store.get("herdrConfig", "off"), "tstack config herdr on|off"))
@@ -452,6 +457,10 @@ NEXT_STEPS = {
         "Takes effect the next time you START WezTerm; open windows are unaffected.",
     ),
     "atuinEnabled": ("Ctrl+R changes in a NEW shell (or run: exec zsh).",),
+    "stackShell": (
+        "Open a NEW terminal for the change to reach your shell.",
+        "The login shell is untouched either way; ~/.bashrc keeps everything but our block.",
+    ),
     "starshipPreset": ("The new prompt appears in a NEW shell (or run: exec zsh).",),
     "promptTransient": ("Past prompts change in a NEW shell (or run: exec zsh).",),
     "promptTransientStyle": ("Past prompts change in a NEW shell (or run: exec zsh).",),
@@ -987,6 +996,7 @@ def main(argv: list[str]) -> int:
         "tmux": ("tmuxPrefix", "usage: tstack config tmux <chord>"),
         "restore": ("weztermRestore", "usage: tstack config restore <on|off>"),
         "atuin": ("atuinEnabled", "usage: tstack config atuin <on|off>"),
+        "shell": ("stackShell", "usage: tstack config shell <zsh|bash>"),
     }
     # Argument arity is part of the command line, so it is checked with the rest
     # of argv -- BEFORE the clone. Resolving the clone first turns
@@ -1022,6 +1032,10 @@ def main(argv: list[str]) -> int:
         )
 
     key, _usage_line = simple[verb]
+    # Only Omarchy renders the bash block (.chezmoiignore); saving `bash`
+    # anywhere else would report success and change nothing.
+    if verb == "shell" and args[0] == "bash" and not plat.is_omarchy():
+        return _fail("tstack config shell bash: Omarchy only. Elsewhere the stack is zsh.")
     rc = set_value(key, args[0], out, dry_run)
     # atuin has no PowerShell integration -- `atuin init` has no pwsh target --
     # but the key still belongs in the store: the pwsh save never wrote it, so

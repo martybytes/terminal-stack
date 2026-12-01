@@ -1,0 +1,89 @@
+# ~/.config/terminal-stack/bashrc -- the stack's commands, for bash on Omarchy.
+#
+# Sourced by ONE marker block in ~/.bashrc (modify_dot_bashrc.tmpl), and only
+# when `stackShell = bash`. Omarchy's own ~/.bashrc -- and its
+# $OMARCHY_PATH/default/bash/rc chain -- is left exactly as it was.
+#
+# THESE ARE SHIMS, NOT A PORT. Every command here runs the real zsh function in
+# a child `zsh -i`, which loads the same ~/.zshrc a zsh user gets. There is one
+# implementation of tstack/ws/doc/cc*, and it is dot_zshrc; a bash twin of ~1,200
+# lines would drift the way every twin in this repo has. The cost is one zsh
+# start per command, and zsh as a quiet dependency (the bootstrap installs it on
+# every target anyway). docs/decisions.md § "Why bash on Omarchy delegates".
+#
+# Two kinds of shim:
+#   run  -- the child does the work: tstack, doc, wso, cc*, cy*, clipcopy...
+#   cd   -- a child process cannot change its parent's directory, so the child
+#           reports where the zsh function LANDED on fd 3 and bash cds there.
+#
+# A name Omarchy's bash already defines (an alias or a function) is NEVER
+# shadowed: `c` and `cy` are Omarchy's, exactly as the zsh side defers them.
+#
+# Interactive shells only, like ~/.zshrc.
+
+[[ $- == *i* ]] || return 0
+command -v zsh >/dev/null 2>&1 || {
+  echo "terminal-stack: zsh is not installed, so the stack's commands are unavailable in bash." >&2
+  echo "  install it with: omarchy pkg add zsh" >&2
+  return 0
+}
+
+# Run a zsh function in a child zsh. $1 is the function, the rest its args.
+# TS_DELEGATED_FROM tells dot_zshrc it is running on bash's behalf, so it never
+# offers to `exec zsh` (that would replace the CHILD with an interactive zsh).
+_ts_zsh() {
+  local fn="$1"; shift
+  TS_DELEGATED_FROM=bash zsh -ic "$fn \"\$@\"" "$fn" "$@"
+}
+
+# Same, then cd this shell to wherever the function left the child. fd 4 is
+# this shell's real stdout, so `ws --show` and friends still print normally; fd
+# 3 carries only the final directory back.
+_ts_zsh_cd() {
+  local fn="$1" dir rc
+  shift
+  { dir="$(TS_DELEGATED_FROM=bash zsh -ic \
+      "$fn \"\$@\"; _ts_rc=\$?; print -r -- \"\$PWD\" >&3; exit \$_ts_rc" \
+      "$fn" "$@" 3>&1 1>&4)"; } 4>&1
+  rc=$?
+  if [[ -n "$dir" && "$dir" != "$PWD" && -d "$dir" ]]; then
+    builtin cd -- "$dir" || return
+  fi
+  return "$rc"
+}
+
+# Define a shim unless the name is already an alias or function in this shell.
+_ts_shim() {
+  local kind="$1" name
+  shift
+  for name in "$@"; do
+    case "$(type -t -- "$name" 2>/dev/null)" in alias|function) continue ;; esac
+    case "$kind" in
+      run) eval "$name() { _ts_zsh $name \"\$@\"; }" ;;
+      cd)  eval "$name() { _ts_zsh_cd $name \"\$@\"; }" ;;
+    esac
+  done
+}
+
+_ts_shim run \
+  tstack wso doc ref wzr \
+  claude codex cc ccc ccd ccdc ccr ccdr cca ccs ccmute ccnotify cctts cy cyr \
+  clipcopy catclip lsr lsrr ssht rclone \
+  tail-find tail-fqdn tail-hosts tail-ip tail-self
+
+_ts_shim cd \
+  ws wsp wspu wsw wsloc wsmb wsmd wsar wsj ws37 ws42 db dbx y
+
+unset -f _ts_shim
+
+# tstack completion: subcommand names, asked of zsh once per shell and cached.
+# Resolving the clone shells out to chezmoi -- far too slow for every TAB.
+_ts_tstack_complete() {
+  if [[ -z "${_TS_TSTACK_SUBS:-}" ]]; then
+    _TS_TSTACK_SUBS="$(TS_DELEGATED_FROM=bash zsh -ic \
+      'src="$(_ts_src "$(_ts_chezmoi)" tstack 2>/dev/null)" && _tstack_names "$src"' \
+      2>/dev/null | tr '\n' ' ')"
+  fi
+  (( COMP_CWORD == 1 )) && mapfile -t COMPREPLY < <(compgen -W "$_TS_TSTACK_SUBS" -- "${COMP_WORDS[1]}")
+}
+complete -F _ts_tstack_complete tstack

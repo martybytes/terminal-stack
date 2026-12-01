@@ -6,6 +6,13 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Added
 
+- **Omarchy can keep bash (`stackShell`, 12/01/2026).** The install wizard now asks, on Omarchy
+  only, which shell the stack's commands live in, and recommends bash. With `bash`, one marker
+  block in `~/.bashrc` sources `~/.config/terminal-stack/bashrc`, so `tstack`, `ws*`, `wso`, `doc`,
+  `cc*`/`cy*` and `clipcopy` work in the shell Super+Return opens. They are shims that run the
+  real zsh functions in a child zsh, so there is no second implementation. `tstack config shell
+  zsh|bash` switches, and switching back to zsh restores `~/.bashrc` byte for byte. The login
+  shell is never changed. Existing installs keep zsh; herdr's `auto` pane shell follows the choice.
 - **`tstack keys`: every keyboard shortcut on this PC in one CSV (11/17/2026, Windows).** It
   probes every global hotkey combination and reads the shortcuts of Windows itself, Start-menu
   `.lnk` files, PowerToys, WezTerm, Windows Terminal, VS Code/Cursor/Zed, herdr, Claude Code,
