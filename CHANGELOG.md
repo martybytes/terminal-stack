@@ -6,6 +6,10 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Added
 
+- **Past prompts collapse to `❯ cmd` in bash on Omarchy (12/01/2026).** zsh already did this;
+  with `stackShell = bash` the two-line starship prompt stayed above every command and made
+  scrollback hard to copy. Same setting and styles (`tstack config prompt transient`). A continued
+  or multi-line command, or one abandoned with Ctrl+C, keeps its full prompt.
 - **Omarchy can keep bash (`stackShell`, 12/01/2026).** The install wizard now asks, on Omarchy
   only, which shell the stack's commands live in, and recommends bash. With `bash`, one marker
   block in `~/.bashrc` sources `~/.config/terminal-stack/bashrc`, so `tstack`, `ws*`, `wso`, `doc`,
@@ -23,6 +27,8 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Fixed
 
+- **No more `can't change option: zle` from the bash shims.** fzf's zsh init now loads only when
+  stdin is a terminal; without one it printed that twice for every shim run with redirected stdin.
 - **The installers no longer print every file's full diff (12/01/2026).** The final `chezmoi apply -v`
   dumped ~6,000 lines on a fresh install and buried the warnings and the "Next:" lines. The
   installers now print how many files are new, name each EXISTING file that changes, and save the

@@ -254,3 +254,89 @@ def test_real_zsh_accepts_the_exact_shape_the_shims_send(tmp_path):
     )
     assert "args:1:a b" in result.stdout, result.stderr
     assert "d=/" in result.stdout
+
+
+# ------------------------------------------------------- transient prompt
+
+
+def _bash_version_ok() -> bool:
+    """${PS1@P} needs bash 4.4; macOS's 3.2 is not a target for this file."""
+    assert BASH is not None
+    out = subprocess.run(
+        [BASH, "-c", "echo ${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+        start_new_session=True,
+    ).stdout.split()
+    return len(out) == 2 and (int(out[0]), int(out[1])) >= (4, 4)
+
+
+def _drive_pty(tmp_path: Path, keys: list[bytes]) -> bytes:
+    """Run interactive bash on a real pty with a plain two-line prompt and the
+    shim file, type `keys`, and return everything the terminal received."""
+    import pty
+    import select
+    import time
+
+    rc = tmp_path / "rc.bash"
+    rc.write_text(
+        f"PS1=$'top\\n> '\nPS0=''\nPROMPT_COMMAND=()\nsource {SHIMS}\n",
+        encoding="utf-8",
+    )
+    assert BASH is not None
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "TERM": "xterm", "COLUMNS": "80"}
+    pid, fd = pty.fork()
+    if pid == 0:  # pragma: no cover - child
+        os.execve(BASH, [BASH, "--rcfile", str(rc), "-i"], env)
+    out = b""
+
+    def pump(seconds: float) -> None:
+        nonlocal out
+        end = time.time() + seconds
+        while time.time() < end:
+            ready, _, _ = select.select([fd], [], [], 0.05)
+            if ready:
+                try:
+                    out += os.read(fd, 65536)
+                except OSError:
+                    return
+
+    try:
+        pump(1.5)
+        for key in keys:
+            os.write(fd, key)
+            pump(1.0)
+    finally:
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+    return out
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs a pty")
+def test_a_finished_prompt_collapses_to_the_short_form(tmp_path):
+    if not _bash_version_ok():
+        pytest.skip("bash < 4.4")
+    out = _drive_pty(tmp_path, [b"echo one\r", b" echo spaced\r"])
+    # Prompt is two rows (`top` + `> echo one`): up 2, clear, then the short `> cmd` mark.
+    assert b"\x1b[2F\x1b[J\x1b[1;34m\xe2\x9d\xaf\x1b[0m echo one\r\n" in out, out
+    # Space-prefixed: HISTCONTROL would drop it from history, the capture does not.
+    assert b"\xe2\x9d\xaf\x1b[0m  echo spaced\r\n" in out, out
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs a pty")
+def test_a_continued_command_keeps_its_full_prompt(tmp_path):
+    """Rows of a PS2 continuation cannot be counted reliably, so it is left
+    alone rather than collapsed over the wrong lines."""
+    if not _bash_version_ok():
+        pytest.skip("bash < 4.4")
+    out = _drive_pty(tmp_path, [b"echo a\\\r", b"b\r"])
+    assert b"\x1b[J" not in out, out
+
+
+def test_fzf_zsh_init_needs_a_terminal():
+    """Without one, fzf's script printed "can't change option: zle" twice for
+    every bash shim run with redirected stdin."""
+    text = (ROOT / "dot_zshrc").read_text(encoding="utf-8")
+    assert "[[ -t 0 ]] && command -v fzf >/dev/null && source <(fzf --zsh" in text
