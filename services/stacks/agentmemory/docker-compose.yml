@@ -80,10 +80,12 @@ services:
       AGENTMEMORY_LLM_QUEUE: "${AGENTMEMORY_LLM_QUEUE:-agentmemory-llm}"
       AGENTMEMORY_LLM_RECOVERY_BATCH_SIZE: "${AGENTMEMORY_LLM_RECOVERY_BATCH_SIZE:-25}"
       AGENTMEMORY_GRAPH_STORAGE_V2: "${AGENTMEMORY_GRAPH_STORAGE_V2:-true}"
-      # 4096, not 2048. At 2048 the worker OOM'd 11 times in one day, and a
+      # 8192, not 4096. At 2048 the worker OOM'd 11 times in one day; at 4096
+      # it still OOM'd 3 times on 12/03/2026 and, after a restart, sat at
+      # 3.7 GB pinned at one core in GC with every request timing out. A
       # worker that dies mid index save strands a shard generation (see
       # prune-index-shards.mjs).
-      NODE_OPTIONS: "${AGENTMEMORY_NODE_OPTIONS:---max-old-space-size=4096}"
+      NODE_OPTIONS: "${AGENTMEMORY_NODE_OPTIONS:---max-old-space-size=8192}"
       # Caps glibc malloc arenas for the iii engine (and node, which spawns it).
       # The engine rewrites whole scopes from 21 threads (mem:semantic 32 MB,
       # mem:insights 36 MB, graph shards), and the default per-thread arenas

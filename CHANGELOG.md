@@ -48,6 +48,10 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
   `.git`. For Claude Code that includes the capture hooks (`post-tool-use.mjs` and the rest),
   which get only this edit. Re-run `ts-agentmemory -Apply` (or `--apply`) and restart agents.
   Records already filed under `wf_*` keep that name.
+- **The agentmemory worker heap defaults to 8 GB (12/03/2026).** At 4 GB it still hit the heap
+  limit 3 times in one afternoon, and after a restart it sat at 3.7 GB spending a full core on
+  garbage collection while the gateway timed out every request. An `AGENTMEMORY_NODE_OPTIONS`
+  line in `.env` overrides the default, so raise it there as well.
 - **No more `can't change option: zle` from the bash shims.** fzf's zsh init now loads only when
   stdin is a terminal; without one it printed that twice for every shim run with redirected stdin.
 - **The installers no longer print every file's full diff (12/01/2026).** The final `chezmoi apply -v`

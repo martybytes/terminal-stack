@@ -1282,9 +1282,10 @@ An unchanged repeated stop should produce a skipped summary job and no new provi
   insights compaction and removes shard files no manifest references. It removes nothing unless the
   manifest decodes and every shard it lists is on disk. The log line `index shard prune:` reports
   what it did. `AGENTMEMORY_PRUNE_INDEX_SHARDS=false` turns it off. The worker heap
-  (`AGENTMEMORY_NODE_OPTIONS`) now defaults to `--max-old-space-size=4096`; at 2048 it died 11
-  times in one day. It still reached 4 GB once, inside `JSON.parse` during startup work, so the
-  heap limit is a margin, not the root cause. To check by hand, with the server stopped:
+  (`AGENTMEMORY_NODE_OPTIONS`) now defaults to `--max-old-space-size=8192`; at 2048 it died 11
+  times in one day, and at 4096 it died 3 times on 12/03/2026 and then sat at 3.7 GB in garbage
+  collection, answering nothing. The heap limit is a margin, not the root cause: an
+  `.env` override of `AGENTMEMORY_NODE_OPTIONS` replaces this default, so raise it there too. To check by hand, with the server stopped:
   `docker run --rm -v ts-agentmemory-data:/data:ro -v "$PWD:/s:ro" node:22-alpine node /s/prune-index-shards.mjs /data/state_store.db --dry-run`.
 - **The engine runs with `MALLOC_ARENA_MAX=2`.** It rewrites whole scopes from 21 threads
   (`mem:semantic` 32 MB, `mem:insights` 36 MB, graph shards), and glibc's default per-thread arenas
