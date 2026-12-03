@@ -211,15 +211,24 @@ PY
         fi
     fi
 
-    local edits_file paths
+    local edits_file wt_file paths wt_paths n wt_names=""
     edits_file="$(mktemp)"; am_build_edits claude; am_write_edits "$edits_file"
+    # The capture hooks only need worktree attribution; see AM_PROJECT_SCRIPTS.
+    wt_file="$(mktemp)"; am_reset_edits; am_add_worktree_edit; am_write_edits "$wt_file"
     paths="$(am_script_paths "$ver" scripts session-start.mjs prompt-submit.mjs pre-tool-use.mjs)"
-    [ -n "$paths" ] || { _warn 'Claude: no hook scripts found'; rm -f "$edits_file"; return 0; }
+    for n in $AM_PROJECT_SCRIPTS; do
+        case "$n" in session-start.mjs|prompt-submit.mjs|pre-tool-use.mjs) ;; *) wt_names="$wt_names $n" ;; esac
+    done
+    # shellcheck disable=SC2086
+    wt_paths="$(am_script_paths "$ver" scripts $wt_names)"
+    [ -n "$paths" ] || { _warn 'Claude: no hook scripts found'; rm -f "$edits_file" "$wt_file"; return 0; }
 
     if [ "$CHECK" = 1 ]; then
         local before=$PROBLEMS
         # shellcheck disable=SC2086
         am_run_engine check "$edits_file" "$AM_BACKUP_SUFFIX" $paths
+        # shellcheck disable=SC2086
+        [ -n "$wt_paths" ] && am_run_engine check "$wt_file" "$AM_BACKUP_SUFFIX" $wt_paths
         [ "$PROBLEMS" = "$before" ] && _pass 'Claude hook edits present'
     else
         local m=preview
@@ -227,7 +236,10 @@ PY
         [ "$UNDO" = 1 ] && { m=undo-preview; [ "$EXECUTE" = 1 ] && m=undo-apply; }
         # shellcheck disable=SC2086
         am_run_engine "$m" "$edits_file" "$AM_BACKUP_SUFFIX" $paths
+        # shellcheck disable=SC2086
+        [ -n "$wt_paths" ] && am_run_engine "$m" "$wt_file" "$AM_BACKUP_SUFFIX" $wt_paths
     fi
+    rm -f "$wt_file"
     rm -f "$edits_file"
 }
 

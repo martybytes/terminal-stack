@@ -40,6 +40,14 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
   `MALLOC_ARENA_MAX=2` is now the default, and the engine levels off around 3.2 GB.
   `AGENTMEMORY_III_OBSERVABILITY=false` turns iii's in-memory traces, metrics and logs off; it
   was tested here and made no difference, so the default stays on.
+- **Work in a git worktree is filed under its repo again (12/03/2026).** The agentmemory hooks
+  name a project after `git rev-parse --show-toplevel`, which in a linked worktree is the
+  worktree's own folder. Claude Code's parallel agents run in `.claude/worktrees/wf_*`, so one
+  helix session showed up as nine projects (`wf_837c2cea-e6b-1` ... `-9`). `ts-agentmemory`
+  now patches every hook that resolves a project to use the checkout that owns the shared
+  `.git`. For Claude Code that includes the capture hooks (`post-tool-use.mjs` and the rest),
+  which get only this edit. Re-run `ts-agentmemory -Apply` (or `--apply`) and restart agents.
+  Records already filed under `wf_*` keep that name.
 - **No more `can't change option: zle` from the bash shims.** fzf's zsh init now loads only when
   stdin is a terminal; without one it printed that twice for every shim run with redirected stdin.
 - **The installers no longer print every file's full diff (12/01/2026).** The final `chezmoi apply -v`

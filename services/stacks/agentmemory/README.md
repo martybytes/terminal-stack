@@ -423,6 +423,13 @@ broken and are now patched:
   a project came back out of search without one. Search's compact projection now carries it.
 - `pre-tool-use.mjs` sent no project with `/enrich`, so that retrieval was recorded against a
   blank project while the other routes were attributed correctly.
+- Every hook named a project after `git rev-parse --show-toplevel`, which in a linked git
+  worktree is the worktree's folder. Claude Code's parallel agents run in
+  `.claude/worktrees/wf_*`, so one session was filed as nine `wf_…` projects. The hooks now
+  also ask for `--git-common-dir`; when it is absolute and ends in `.git`, the project is
+  that checkout's folder name. In a main checkout git prints it relative, and the old
+  top-level rule applies. For Claude Code, the capture hooks (`post-tool-use.mjs` and the
+  rest) carry only this edit, not the full set.
 
 For records already saved untagged, **`migrate-memory-projects.sh`** is a dry run by default.
 It uses AgentMemory's own `infer-memory-projects` step, which derives a project from the
