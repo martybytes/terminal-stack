@@ -27,6 +27,31 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Fixed
 
+- **agentmemory no longer piles up stale search-index copies (12/01/2026).** Each index save
+  writes a new 2 MB-shard generation and deletes the old one only once the new one is published,
+  so a worker killed mid-save by a 2 GB heap OOM stranded a whole generation, and the iii engine
+  loaded them all: 385 orphaned files (738 MB), engine at 6.9 GB, 11 worker crashes in one day.
+  `prune-index-shards.mjs` now removes unreferenced shards on every start, before the engine
+  loads (`index shard prune:` in the log; `AGENTMEMORY_PRUNE_INDEX_SHARDS=false` turns it off),
+  and the worker heap defaults to 4 GB.
+- **agentmemory's engine no longer creeps up without bound (12/01/2026).** With 522 MB of state
+  on disk the iii engine still climbed from 2.2 GB to 5.1 GB in 22 minutes and kept going. It was
+  glibc malloc fragmentation, not data: the engine rewrites whole scopes from 21 threads.
+  `MALLOC_ARENA_MAX=2` is now the default, and the engine levels off around 3.2 GB.
+  `AGENTMEMORY_III_OBSERVABILITY=false` turns iii's in-memory traces, metrics and logs off; it
+  was tested here and made no difference, so the default stays on.
+- **Work in a git worktree is filed under its repo again (12/03/2026).** The agentmemory hooks
+  name a project after `git rev-parse --show-toplevel`, which in a linked worktree is the
+  worktree's own folder. Claude Code's parallel agents run in `.claude/worktrees/wf_*`, so one
+  helix session showed up as nine projects (`wf_837c2cea-e6b-1` ... `-9`). `ts-agentmemory`
+  now patches every hook that resolves a project to use the checkout that owns the shared
+  `.git`. For Claude Code that includes the capture hooks (`post-tool-use.mjs` and the rest),
+  which get only this edit. Re-run `ts-agentmemory -Apply` (or `--apply`) and restart agents.
+  Records already filed under `wf_*` keep that name.
+- **The agentmemory worker heap defaults to 8 GB (12/03/2026).** At 4 GB it still hit the heap
+  limit 3 times in one afternoon, and after a restart it sat at 3.7 GB spending a full core on
+  garbage collection while the gateway timed out every request. An `AGENTMEMORY_NODE_OPTIONS`
+  line in `.env` overrides the default, so raise it there as well.
 - **No more `can't change option: zle` from the bash shims.** fzf's zsh init now loads only when
   stdin is a terminal; without one it printed that twice for every shim run with redirected stdin.
 - **The installers no longer print every file's full diff (12/01/2026).** The final `chezmoi apply -v`
