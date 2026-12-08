@@ -4,6 +4,10 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+
+- **AgentMemory compressions stop being cut off at 512 tokens (12/08/2026).** `AGENTMEMORY_COMPRESSION_MAX_TOKENS` in `.env.example` is now 1024. With a local Qwen3-8B, 2–14% of compressions an hour hit 512 exactly. The reply ended mid-XML, failed the parse, retried once and dead-lettered, so the provider looked unstable while every HTTP call returned 200. An existing `services/stacks/agentmemory/.env` keeps its own value: change it there by hand, then `tstack services up agentmemory`. `doc common/troubleshooting`.
+
 ### Added
 
 - **A Kokoro voice per project (12/08/2026).** `tstack config tts voice-by-project on` gives each project its own voice from the pool, the same one every time, and `tstack config tts voice-for <project> <voice>` pins one. Both are off by default and need a daemon restart. `doc common/tts`.

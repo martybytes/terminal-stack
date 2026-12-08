@@ -76,6 +76,15 @@ Two causes, in order: the key never reached the container (empty above), or the
 provider refuses it (`401` from the verify). Provider choice and the no-provider
 default: `doc agentmemory`.
 
+A third cause applies when `providerLatencyMs` is **not** 0: the provider answered,
+but the reply was cut off at `AGENTMEMORY_COMPRESSION_MAX_TOKENS`, so the XML was
+never closed. A small local model that starts repeating itself runs straight into
+the cap. The shipped value is 1024 (it was 512). A `.env` created before that
+change keeps 512, because bootstrap copies `.env.example` only when `.env` is
+missing. Raise it in `services/stacks/agentmemory/.env`, then recreate the
+container (`tstack services up agentmemory`). On a vLLM server the cut-offs show
+up as `finish_reason="length"` in `vllm:request_success_total`.
+
 Clearing a backlog that built up while the provider was broken:
 
 ```sh

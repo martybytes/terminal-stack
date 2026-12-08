@@ -989,7 +989,7 @@ own `llm_usage` numbers if your model has a larger window.
 | Setting | Upstream default | Shipped | Why |
 |---|---|---|---|
 | `MAX_TOKENS` | 4096 | `2048` | Dense summary chunks reached the 1,024 cap exactly; 2,048 avoids truncation while remaining bounded. |
-| `AGENTMEMORY_COMPRESSION_MAX_TOKENS` | n/a | `512` | Independent cap for per-observation compression. |
+| `AGENTMEMORY_COMPRESSION_MAX_TOKENS` | n/a | `1024` | Independent cap for per-observation compression. Was `512`: against a local Qwen3-8B, 2–14% of calls an hour stopped at exactly 512 (`finish_reason=length`), and a reply cut off mid-XML fails the parse, retries once, then dead-letters. 1024 plus the ~12k-token input clamp still fits a 16,384 context. |
 | `SUMMARIZE_CHUNK_SIZE` | 400 | `25` | Sized for the 16,384-token context: ~206 tokens per observation measured, so 25 peaks near 5.1k and leaves ~11k of headroom after the output reserve. `250` was sized for 65,536 and overflows this endpoint. Raise only against observed `llm_usage` `promptTokens`. |
 | `SUMMARIZE_CHUNK_CONCURRENCY` | 6 | `2` | Allows modest parallel map work without a provider burst. |
 | `AGENTMEMORY_SUMMARY_MAX_OBSERVATIONS` | n/a | `500` | Oversized imports use a deterministic chronological sample instead of an unbounded map/reduce job. |
