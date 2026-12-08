@@ -206,6 +206,12 @@ ts_app_bin() {
         # with a symlink the way batcat/fdfind are handled: that name was theirs
         # first and may well be in use.
         gdu)     if command -v gdu-go >/dev/null 2>&1; then echo gdu-go; else echo gdu; fi ;;
+        # Arch's `zed` package installs the editor as `zeditor`, because `zed`
+        # there is the ZFS Event Daemon (zfs-utils' /usr/bin/zed). On pacman
+        # the bare name is never the editor, so it is never asked for: a ZFS box
+        # would otherwise count the daemon as Zed and never install it.
+        zed)     if command -v zeditor >/dev/null 2>&1 || command -v pacman >/dev/null 2>&1
+                 then echo zeditor; else echo zed; fi ;;
         *)       echo "$1" ;;
     esac
 }
@@ -657,6 +663,30 @@ ts_node_major() {
     node --version 2>/dev/null | sed -n 's/^v\([0-9][0-9]*\).*/\1/p' | head -1
 }
 
+# `npm install -g` into a prefix the user can write, else into ~/.local.
+#
+# A distro Node (pacman's on Omarchy, apt's nodejs) has prefix /usr, so a plain
+# -g dies with EACCES on /usr/lib/node_modules - codex and gemini both failed
+# that way on a fresh Omarchy. Never sudo: a root-owned global tree is what the
+# next `npm update -g` then trips over. ~/.local/bin is on every stack PATH, and
+# fnm/brew/mise prefixes are user-owned, so those keep the plain -g.
+ts_npm_global_install() {
+    local pkg="$1" prefix
+    prefix="$(npm config get prefix 2>/dev/null || true)"
+    if [ -n "$prefix" ] && { [ -w "$prefix/lib/node_modules" ] \
+        || { [ ! -e "$prefix/lib/node_modules" ] && [ -w "$prefix" ]; }; }; then
+        npm install -g "$pkg"
+    else
+        mkdir -p "$HOME/.local/bin"
+        echo "    npm's global prefix ($prefix) is not writable; installing into ~/.local"
+        # The bins land in ~/.local/bin, which a fresh login may not have on
+        # PATH yet (plain Arch): without this the report says NOT FOUND and
+        # every re-run installs it again. Same line as _common-debian.sh.
+        case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH" ;; esac
+        npm install -g --prefix "$HOME/.local" "$pkg"
+    fi
+}
+
 ts_install_ai_cli() {
     local id="$1" bin
     bin="$(ts_app_bin "$id")"
@@ -668,11 +698,11 @@ ts_install_ai_cli() {
         claude)
             echo "==> claude: installing via the official installer"
             curl -fsSL https://claude.ai/install.sh | bash \
-                || echo "!! claude install failed; see https://docs.claude.com/en/docs/claude-code" ;;
+                || ts_note_failure claude "see https://docs.claude.com/en/docs/claude-code" ;;
         cursor-agent)
             echo "==> cursor-agent: installing via the official installer"
             curl -fsS https://cursor.com/install | bash \
-                || echo "!! cursor-agent install failed; see https://cursor.com/cli" ;;
+                || ts_note_failure cursor-agent "see https://cursor.com/cli" ;;
         grok)
             # xAI ship a standalone binary, so this needs no Node at all. The
             # installer defaults to ~/.grok/bin and APPENDS a PATH line to
@@ -682,7 +712,7 @@ ts_install_ai_cli() {
             echo "==> grok: installing via the official installer"
             GROK_BIN_DIR="$HOME/.local/bin" bash -c \
                 'curl -fsSL https://x.ai/cli/install.sh | bash' \
-                || echo "!! grok install failed; see https://x.ai/build" ;;
+                || ts_note_failure grok "see https://x.ai/build" ;;
         codex|gemini|pi)
             # npm-only. @openai/codex wants Node >= 16, @google/gemini-cli >= 20,
             # @earendil-works/pi-coding-agent >= 22.19 (engines field).
@@ -695,7 +725,8 @@ ts_install_ai_cli() {
             major="$(ts_node_major)"
             if [ "${major:-0}" -ge "$want" ] 2>/dev/null && command -v npm >/dev/null 2>&1; then
                 echo "==> $id: installing $pkg via npm"
-                npm install -g "$pkg" || echo "!! $id install failed."
+                ts_npm_global_install "$pkg" \
+                    || ts_note_failure "$id" "retry: tstack config apps $id"
             else
                 # Deliberately no brew fallback for gemini: the `gemini-cli`
                 # formula is deprecated upstream and scheduled for removal on
@@ -908,12 +939,20 @@ ts_desktop_app_present() {
 }
 
 # The download URL of the first asset in <repo>'s latest release matching <regex>.
+# Exit 2 when the release could not be FETCHED at all (offline, DNS, the 60/h
+# unauthenticated rate limit), so a caller can tell that apart from a release
+# that genuinely has no such asset (exit 0, empty output) - the first is a
+# retryable failure, the second is not.
 _ts_github_latest_asset() {
-    curl -fsSL "https://api.github.com/repos/$1/releases/latest" 2>/dev/null \
+    local json
+    json="$(curl -fsSL "https://api.github.com/repos/$1/releases/latest" 2>/dev/null)" || return 2
+    [ -n "$json" ] || return 2
+    printf '%s\n' "$json" \
         | grep -oE '"browser_download_url":[[:space:]]*"[^"]+"' \
         | cut -d'"' -f4 \
         | grep -E "$2" \
         | head -n1
+    return 0
 }
 
 # uname -m spelled the two ways these release assets use: `deb` (amd64/arm64)
@@ -945,16 +984,67 @@ _ts_desktop_name() {
     case "$1" in herdr-app) echo "Herdr" ;; orca) echo "Orca" ;; t3code) echo "T3 Code" ;; esac
 }
 
+# Where the AppImages live. A SIBLING of the runtime clone, never inside it:
+# ${XDG_DATA_HOME}/terminal-stack IS the clone on every POSIX target, and an
+# untracked file there makes run_before_05-refuse-dirty-runtime refuse every
+# `chezmoi apply` - which is how a fresh Omarchy install ended in "apply failed".
+ts_desktop_appimage_dir() {
+    echo "${XDG_DATA_HOME:-$HOME/.local/share}/terminal-stack-apps"
+}
+
+# Move an AppImage an older installer put inside the runtime clone out to
+# ts_desktop_appimage_dir, repointing its launcher. Runs BEFORE the presence
+# check: the launcher entry already exists, so without this the install would
+# be "already installed" and the clone would stay dirty forever.
+_ts_desktop_migrate_legacy() {
+    local id="$1" legacy new entry
+    legacy="${XDG_DATA_HOME:-$HOME/.local/share}/terminal-stack/apps"
+    [ -f "$legacy/$id.AppImage" ] || return 0
+    new="$(ts_desktop_appimage_dir)"
+    mkdir -p "$new"
+    if [ -e "$new/$id.AppImage" ]; then
+        # The new location already has one, and it is the one a re-install
+        # refreshes: the clone's copy can only be older. Drop it.
+        rm -f "$legacy/$id.AppImage"
+    else
+        mv -f "$legacy/$id.AppImage" "$new/$id.AppImage" || return 0
+    fi
+    entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$id.desktop"
+    # Match the stable SUFFIX, not the whole old path: the same directory can
+    # be spelled differently (a symlinked $HOME, a changed XDG_DATA_HOME), and a
+    # missed Exec line is a launcher pointing at nothing. Rewritten in bash, not
+    # sed: the new path goes into the line verbatim, never as a sed replacement.
+    if [ -f "$entry" ]; then
+        local line
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+                Exec=*terminal-stack/apps/"$id".AppImage*)
+                    printf 'Exec="%s" %%U\n' "$new/$id.AppImage" ;;
+                *) printf '%s\n' "$line" ;;
+            esac
+        done < "$entry" > "$entry.tmp" && mv -f "$entry.tmp" "$entry"
+    fi
+    rmdir "$legacy" 2>/dev/null || true
+    echo "==> $id: moved its AppImage out of the runtime clone to $new"
+}
+
 # AppImage + launcher entry, user-space, no root. A re-run replaces the image in
 # place, which is the update path.
 _ts_desktop_install_appimage() {
     local id="$1" url dir img apps
-    url="$(_ts_github_latest_asset "$(_ts_desktop_repo "$id")" "$(_ts_desktop_asset_re "$id" appimage)")"
-    if [ -z "$url" ]; then
-        ts_note_failure "$id" "no AppImage in the latest $(_ts_desktop_repo "$id") release for $(uname -m)"
+    if ! url="$(_ts_github_latest_asset "$(_ts_desktop_repo "$id")" "$(_ts_desktop_asset_re "$id" appimage)")"; then
+        ts_note_failure "$id" "could not read the latest $(_ts_desktop_repo "$id") release from GitHub (offline or rate-limited?); retry: tstack config apps $id"
         return 0
     fi
-    dir="${XDG_DATA_HOME:-$HOME/.local/share}/terminal-stack/apps"
+    if [ -z "$url" ]; then
+        # Not a failure we can retry our way out of: upstream publishes no
+        # AppImage (T3 Code dropped it after 0.1.9 and ships only a .deb). Say
+        # where it IS, and keep the "never an AUR helper" stance.
+        echo "==> $id: skipped - the latest $(_ts_desktop_repo "$id") release has no Linux AppImage for $(uname -m)."
+        echo "      Options: the AUR package, or the .deb from https://github.com/$(_ts_desktop_repo "$id")/releases"
+        return 0
+    fi
+    dir="$(ts_desktop_appimage_dir)"
     apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
     img="$dir/$id.AppImage"
     mkdir -p "$dir" "$apps"
@@ -986,7 +1076,10 @@ EOF
 
 _ts_desktop_install_deb() {
     local id="$1" url tmp
-    url="$(_ts_github_latest_asset "$(_ts_desktop_repo "$id")" "$(_ts_desktop_asset_re "$id" deb)")"
+    if ! url="$(_ts_github_latest_asset "$(_ts_desktop_repo "$id")" "$(_ts_desktop_asset_re "$id" deb)")"; then
+        ts_note_failure "$id" "could not read the latest $(_ts_desktop_repo "$id") release from GitHub (offline or rate-limited?); retry: tstack config apps $id"
+        return 0
+    fi
     if [ -z "$url" ]; then
         ts_note_failure "$id" "no .deb in the latest $(_ts_desktop_repo "$id") release for $(uname -m)"
         return 0
@@ -1004,6 +1097,7 @@ _ts_desktop_install_deb() {
 
 ts_install_desktop_app() {
     local id="$1" cask
+    _ts_desktop_migrate_legacy "$id"
     if ts_desktop_app_present "$id"; then
         echo "==> $id: already installed; leaving it alone."
         return 0

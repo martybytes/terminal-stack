@@ -128,6 +128,16 @@ common_install_selected_apps() {
             lazydocker) command -v docker     >/dev/null 2>&1 || { echo "$INFO lazydocker selected but docker not found; skipping"; continue; } ;;
         esac
 
+        # Already on PATH, whoever put it there: nothing to install. Omarchy
+        # ships the `tldr` package (the Python client, /usr/bin/tldr), which
+        # CONFLICTS with tealdeer - asking pacman for tealdeer anyway failed the
+        # retry and the tool was there all along. A different implementation
+        # of the same command is the user's/distro's choice, not ours to swap.
+        if command -v "$(ts_app_bin "$id")" >/dev/null 2>&1; then
+            echo "$INFO $id: already installed ($(command -v "$(ts_app_bin "$id")"))"
+            continue
+        fi
+
         if ! pkg="$(ts_arch_pkg "$id")"; then
             echo "$WARN no Arch package mapping for catalog id '$id' — skipped (add it to ts_arch_pkg)"
             continue
@@ -142,7 +152,8 @@ common_install_selected_apps() {
         # shellcheck disable=SC2086
         if ! ts_pacman_add $pkgs >/dev/null 2>&1; then
             for pkg in $pkgs; do
-                ts_pacman_add "$pkg" >/dev/null 2>&1 || echo "$WARN pacman install $pkg failed"
+                ts_pacman_add "$pkg" >/dev/null 2>&1 \
+                    || ts_note_failure "$pkg" "retry: sudo pacman -S $pkg"
             done
         fi
     fi

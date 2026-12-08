@@ -259,7 +259,10 @@ the catalog.
 `extra/wezterm` is the stable channel; nightly is AUR `wezterm-git`. The stack
 installs the former and **prints** the command for the latter without running an
 AUR helper — `wezterm-git` builds from source, unattended, inside what the user
-thinks is a dotfiles install.
+thinks is a dotfiles install. The wizard therefore defaults to stable on Arch,
+and a nightly answer on a machine with **no** WezTerm installs stable plus the
+hint — it used to install nothing at all. An existing WezTerm (`wezterm-git`
+included) is never replaced: `extra/wezterm` conflicts with it.
 
 **The GUI config lands here.** `.chezmoiignore` used to gate `.wezterm.lua` and
 `.wezterm/**` to macOS, on the stated grounds that "native Linux hosts in this

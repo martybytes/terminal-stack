@@ -581,7 +581,14 @@ def _pacman_install(want: str) -> None:
             print("      Nightly is AUR `wezterm-git`, built from source:  yay -S wezterm-git")
         else:
             print("      Nightly is AUR `wezterm-git`; see https://wezterm.org/install/linux.html")
-        return
+        # Already have a WezTerm (wezterm-git included, which is what `upgrade`
+        # passes "nightly" for): leave it - extra/wezterm conflicts with it.
+        if channel() != "none":
+            return
+        # Nothing installed: returning here left a fresh Omarchy that picked
+        # the wizard's default with no WezTerm at all. Stable now, nightly when
+        # the user chooses to build it.
+        print(f"{INFO} WezTerm: installing stable meanwhile, so there is a WezTerm to open.")
     add = (
         ["omarchy-pkg-add"]
         if shutil.which("omarchy-pkg-add")

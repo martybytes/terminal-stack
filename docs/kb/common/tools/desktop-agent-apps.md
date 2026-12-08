@@ -33,11 +33,19 @@ How each one arrives:
   (`herdr-app`, `stably-orca-bin`, `t3code-bin`), and the stack never drives
   `yay`. You can still use those yourself instead; the stack will then see the
   launcher entry and leave it alone.
-- **AppImages** live in `~/.local/share/terminal-stack/apps/<id>.AppImage`, with
-  a launcher in `~/.local/share/applications/<id>.desktop`. Re-running
-  `tstack config apps` replaces the image with the latest release, which is the
-  update path. They need FUSE 2 (`sudo pacman -S fuse2`); without it, run the
-  image with `--appimage-extract-and-run`.
+- **AppImages** live in `~/.local/share/terminal-stack-apps/<id>.AppImage`, with
+  a launcher in `~/.local/share/applications/<id>.desktop`. (Never inside
+  `~/.local/share/terminal-stack`, which is the runtime clone: an older
+  installer put them there, which dirtied the clone and made every
+  `chezmoi apply` refuse. The installer moves such a file out on its next run.)
+  Re-running `tstack config apps` replaces the image with the latest release,
+  which is the update path. They need FUSE 2 (`sudo pacman -S fuse2`); without
+  it, run the image with `--appimage-extract-and-run`.
+- **No AppImage upstream is a skip, not a failure.** T3 Code's releases ship
+  only a `.deb` for Linux now; on Arch the installer says so and points at the
+  AUR package (`t3code-bin`) or the `.deb` on its releases page. Not being able
+  to *reach* GitHub (offline, rate-limited) is different: that is a failure in
+  the end-of-run summary, with `tstack config apps <id>` as the retry.
 - **Updates.** Orca and T3 Code update themselves; `brew upgrade --cask` and
   `winget upgrade` also work where they were installed that way.
 - **Remove** with the tool that installed it: `brew uninstall --cask <cask>`,

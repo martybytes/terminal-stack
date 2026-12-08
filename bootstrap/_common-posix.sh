@@ -369,7 +369,7 @@ common_install_github_binary() {
         echo "$INFO $bin_name already on PATH ($(command -v "$bin_name"))"
         return 0
     fi
-    echo "$INFO Installing $bin_name from $repo (apt didn't have it)"
+    echo "$INFO Installing $bin_name from $repo (no distro package)"
     mkdir -p "$HOME/.local/bin"
     local tmp_dir asset_url
     tmp_dir="$(mktemp -d)"
