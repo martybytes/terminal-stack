@@ -19,7 +19,7 @@ from .registry import Registry
 
 log = logging.getLogger(__name__)
 
-SPEAK_MARKER = re.compile(r"<!--\s*speak:\s*(.{1,200}?)\s*-->", re.DOTALL)
+SPEAK_MARKER = re.compile(r"<!--\s*speak:\s*(.{1,600}?)\s*-->", re.DOTALL)
 
 _HAIKU_SYSTEM = (
     "You turn an AI coding assistant's final message into ONE spoken sentence "
@@ -96,7 +96,9 @@ class Summarizer:
         # A <!-- speak: --> sentence is spoken whole. maxChars cut it mid-word: the
         # "Claude. <project> finished." lead-in alone takes about a third of the default
         # 120, so a 15-word marker was clipped more often than not. The marker regex
-        # already caps it at 200 characters, and the instructions at 15 words.
+        # caps it at 600 characters (one deliberate long line, a voice test), and the
+        # instructions at 15 words. Past 600 the marker is not matched at all and the
+        # first prose sentence is read instead.
         whole = False
         if mode == "self":
             summary = self._extract_marker(ev.text)

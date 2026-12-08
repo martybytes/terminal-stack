@@ -690,7 +690,9 @@ cannot open and would fail open.
 `maxChars` (default 120) clipped every line mid-word, and the
 "Claude. <project> finished." lead-in took about 33 of those characters, so 37% of
 spoken lines ended in "…" partway through a word. The marker is already bounded
-(the regex takes at most 200 characters, the instruction asks for 15 words), so it
+(the regex takes at most 600 characters, the instruction asks for 15 words; the
+room is for a deliberate long line such as a voice test, which at 200 was dropped
+whole and the first prose sentence read instead), so it
 is spoken whole. Text without one, a template or a fallback sentence, still fits
 `maxChars`, but now ends on a whole word.
 

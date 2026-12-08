@@ -156,3 +156,14 @@ def test_unknown_source_is_rejected():
     except EventError:
         return
     raise AssertionError("unknown TTS source was accepted")
+
+
+def test_long_speak_marker_up_to_600_chars_is_spoken():
+    """A deliberate long line (a voice test) was dropped whole past 200 characters."""
+    sentence = " ".join(["This is a long spoken test line."] * 15)
+    assert 200 < len(sentence) <= 600
+    s = Summarizer(DictCfg({"maxChars": 120, "summarize": {"mode": "self"}}))
+    line = s.line_for_batch(
+        [ev(project="terminal-stack", text=f"First prose sentence.\n<!-- speak: {sentence} -->")],
+        Registry())
+    assert line.endswith(sentence)
