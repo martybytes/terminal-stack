@@ -32,6 +32,11 @@ tests/**
 # nothing to register anywhere. A per-stack list here would reintroduce a
 # mandatory registration step whose failure mode is silent $HOME pollution.
 services/**
+# AppImages an older desktop-app installer wrote INSIDE the runtime clone
+# (bootstrap/_config.sh now uses a sibling dir and moves these out). Untracked
+# and .gitignored, so without this an un-migrated machine would deploy a
+# 200 MB ~/apps/orca.AppImage on apply.
+apps/**
 # The pre-commit hook is repo infrastructure, run from a DEV clone, never $HOME.
 .githooks/**
 # NOTE: there is deliberately NO `.claude/**` rule here.

@@ -51,3 +51,8 @@ services/console/.agent007memory/
 /.mypy_cache/
 /.ruff_cache/
 tstack/**/__pycache__/
+
+# AppImages an older installer wrote INSIDE the runtime clone. The installer now
+# moves them out (_ts_desktop_migrate_legacy); ignored meanwhile so an un-migrated
+# machine can still chezmoi apply.
+/apps/

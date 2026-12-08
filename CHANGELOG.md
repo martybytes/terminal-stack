@@ -38,6 +38,16 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Fixed
 
+- **A fresh Omarchy install finishes (12/08/2026).** The Arch desktop-app route wrote Orca's
+  AppImage inside the runtime clone (`~/.local/share/terminal-stack/apps/`), so the clone was dirty
+  and `chezmoi apply` refused. AppImages now live in `~/.local/share/terminal-stack-apps/`, and the
+  installer moves an existing one out and repoints its launcher. Same run: `codex` and `gemini` no
+  longer fail with EACCES on a distro Node whose npm prefix is `/usr` (they install into `~/.local`);
+  a tool already on PATH is not reinstalled, so Omarchy's own `tldr` no longer makes the tealdeer
+  install fail; picking WezTerm nightly on a machine with no WezTerm installs stable plus the AUR
+  hint instead of nothing, and the wizard defaults to stable on Arch; Arch's `zeditor` counts as
+  `zed`; T3 Code, which no longer ships a Linux AppImage, is a skip rather than a failure; and
+  npm, pacman and agent-CLI installer failures now appear in the end-of-run summary.
 - **A spoken line up to 600 characters is read (12/08/2026).** The `<!-- speak: -->` line at the end of an agent's reply was ignored past 200 characters, and the voice read the reply's first sentence instead, with no warning. The limit is now 600.
 - **Spoken questions are no longer cut off, and the normal voice survives a long uptime (12/08/2026, Windows).**
   A question was clamped to `maxChars` (120), and the "I have a question for you" lead-in used

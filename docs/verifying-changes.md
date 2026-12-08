@@ -747,7 +747,8 @@ tests/parity/run.sh                        # the Linux containers still pass
 tstack update
 tstack config apps                         # tick the three; also tick herdr (the TUI),
                                            # which the Arch path used to skip silently
-ls ~/.local/share/terminal-stack/apps/     # orca.AppImage, t3code.AppImage
+ls ~/.local/share/terminal-stack-apps/     # orca.AppImage (t3code: skipped, no AppImage upstream)
+git -C ~/.local/share/terminal-stack status --short   # EMPTY: nothing written into the clone
 ls ~/.local/share/applications/            # orca.desktop, t3code.desktop, herdr-app.desktop
 # Super+Space: Orca, T3 Code and Herdr appear in the launcher and start.
 pacman -Q fuse2 || sudo pacman -S fuse2    # AppImages need FUSE 2

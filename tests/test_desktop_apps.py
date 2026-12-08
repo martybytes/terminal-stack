@@ -212,6 +212,10 @@ def test_macos_intel_skips_herdr_app_which_has_no_intel_build(tmp_path):
 
 
 @pytest.mark.skipif(not BASH, reason="compatible bash is unavailable")
+@pytest.mark.skipif(
+    __import__("shutil").which("pacman") is not None,
+    reason="an Arch host's real pacman is on PATH, and pacman is what picks the AppImage route",
+)
 def test_debian_installs_the_matching_deb_through_apt(tmp_path):
     bin_dir = _stubs(tmp_path, os_name="Linux", machine="x86_64", apt=True)
     got = _run(tmp_path, bin_dir, 'ts_install_desktops "orca t3code"')
@@ -231,7 +235,7 @@ def test_arch_installs_appimages_with_a_launcher_entry(tmp_path):
     assert "orca-linux-arm64.AppImage" in calls, got.stdout + got.stderr
     assert "T3-Code-0.1.9-arm64.AppImage" in calls
     for app_id in ("orca", "t3code"):
-        img = share / f"terminal-stack/apps/{app_id}.AppImage"
+        img = share / f"terminal-stack-apps/{app_id}.AppImage"
         assert img.is_file()
         # NTFS has no exec bit: under Git Bash `chmod +x` succeeds and changes nothing.
         if sys.platform != "win32":
@@ -244,6 +248,59 @@ def test_arch_installs_appimages_with_a_launcher_entry(tmp_path):
     again = _run(tmp_path, bin_dir, 'ts_install_desktops "orca t3code"')
     assert (tmp_path / "calls.log").read_text() == ""
     assert again.stdout.count("leaving it alone") == 2
+
+
+@pytest.mark.skipif(not BASH, reason="compatible bash is unavailable")
+def test_appimages_never_land_inside_the_runtime_clone(tmp_path):
+    """${XDG_DATA_HOME}/terminal-stack IS the runtime clone on POSIX. An AppImage
+    written under it left `?? apps/` and run_before_05 refused every apply."""
+    bin_dir = _stubs(tmp_path, os_name="Linux", machine="x86_64", pacman=True)
+    got = _run(tmp_path, bin_dir, "ts_install_desktop_app orca")
+    share = tmp_path / "home/.local/share"
+    assert (share / "terminal-stack-apps/orca.AppImage").is_file(), got.stdout + got.stderr
+    assert not (share / "terminal-stack").exists()
+
+
+@pytest.mark.skipif(not BASH, reason="compatible bash is unavailable")
+def test_a_legacy_appimage_in_the_clone_is_moved_out_and_its_launcher_repointed(tmp_path):
+    bin_dir = _stubs(tmp_path, os_name="Linux", machine="x86_64", pacman=True)
+    share = tmp_path / "home/.local/share"
+    legacy = share / "terminal-stack/apps"
+    legacy.mkdir(parents=True)
+    (legacy / "orca.AppImage").write_text("payload")
+    (share / "applications").mkdir()
+    old = (legacy / "orca.AppImage").as_posix()
+    (share / "applications/orca.desktop").write_text(
+        f'[Desktop Entry]\nName=Orca\nExec="{old}" %U\n'
+    )
+    got = _run(tmp_path, bin_dir, "ts_install_desktop_app orca")
+    new = share / "terminal-stack-apps/orca.AppImage"
+    assert new.read_text() == "payload", got.stdout + got.stderr
+    assert not legacy.exists()
+    assert (share / "terminal-stack").is_dir(), "the clone itself is never touched"
+    entry = (share / "applications/orca.desktop").read_text()
+    assert f'Exec="{new.as_posix()}" %U' in entry
+    # Present after the move: nothing was downloaded.
+    assert "leaving it alone" in got.stdout
+    assert (tmp_path / "calls.log").read_text() == ""
+
+
+@pytest.mark.skipif(not BASH, reason="compatible bash is unavailable")
+def test_a_release_with_no_appimage_is_a_skip_not_a_failure(tmp_path):
+    """T3 Code stopped shipping a Linux AppImage; that is not retryable, so it must
+    not land in the end-of-run failure summary."""
+    bin_dir = _stubs(tmp_path, os_name="Linux", machine="x86_64", pacman=True)
+    releases = tmp_path / "releases.json"
+    data = json.loads(releases.read_text())
+    data["assets"] = [a for a in data["assets"] if "AppImage" not in a["browser_download_url"]]
+    releases.write_text(json.dumps(data, indent=1))
+    got = _run(
+        tmp_path,
+        bin_dir,
+        'ts_install_desktop_app t3code; printf "failures=[%s]\\n" "$TS_INSTALL_FAILURES"',
+    )
+    assert "has no Linux AppImage" in got.stdout, got.stdout + got.stderr
+    assert "failures=[]" in got.stdout
 
 
 @pytest.mark.skipif(not BASH, reason="compatible bash is unavailable")
@@ -301,18 +358,27 @@ def test_the_pwsh_summary_never_probes_a_desktop_app(tmp_path):
     which a GUI app may answer by opening its window."""
     script = (
         f". '{ROOT / 'bootstrap' / '_config.ps1'}'\n"
-        "function Get-TsAppVersionLine { throw \"probed $args\" }\n"
+        'function Get-TsAppVersionLine { throw "probed $args" }\n'
         "function Test-TsAppInstalled([string]$id) { $id -eq 'orca' }\n"
         "Show-TsInstalledApps @('herdr-app', 'orca', 't3code')\n"
     )
     got = subprocess.run(
         [_PWSH, "-NoProfile", "-NonInteractive", "-Command", script],  # type: ignore[list-item]
-        capture_output=True, text=True, encoding="utf-8", timeout=120, check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=120,
+        check=False,
         start_new_session=True,
     )
     assert "probed" not in got.stdout + got.stderr
-    lines = {ln.split()[0]: " ".join(ln.split()[1:]) for ln in got.stdout.splitlines()
-             if ln.startswith("    ")}
-    assert lines == {"herdr-app": "NOT FOUND (desktop app)",
-                     "orca": "installed (desktop app)",
-                     "t3code": "NOT FOUND (desktop app)"}, got.stdout + got.stderr
+    lines = {
+        ln.split()[0]: " ".join(ln.split()[1:])
+        for ln in got.stdout.splitlines()
+        if ln.startswith("    ")
+    }
+    assert lines == {
+        "herdr-app": "NOT FOUND (desktop app)",
+        "orca": "installed (desktop app)",
+        "t3code": "NOT FOUND (desktop app)",
+    }, got.stdout + got.stderr

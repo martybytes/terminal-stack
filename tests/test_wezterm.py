@@ -544,3 +544,35 @@ def test_the_state_dir_honours_the_shell_override(monkeypatch, tmp_path):
     monkeypatch.setenv("_TS_STATE", str(tmp_path))
     assert wezterm.state_dir() == tmp_path
     assert wezterm.changelog_path() == tmp_path / "wezterm-changelog.md"
+
+
+class _Ok:
+    returncode = 0
+    stdout = ""
+    stderr = ""
+
+
+def _arch_pacman(monkeypatch, current: str) -> list[list[str]]:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(wezterm, "channel", lambda: current)
+    monkeypatch.setattr(
+        wezterm.shutil, "which", lambda name: "/usr/bin/pacman" if name == "pacman" else None
+    )
+    monkeypatch.setattr(wezterm, "_run", lambda argv, timeout=30: calls.append(argv) or _Ok())
+    return calls
+
+
+def test_arch_nightly_on_a_bare_machine_installs_stable_rather_than_nothing(monkeypatch, capsys):
+    """A fresh Omarchy took the wizard's nightly default and ended with no WezTerm."""
+    calls = _arch_pacman(monkeypatch, "none")
+    wezterm._pacman_install("nightly")
+    out = capsys.readouterr().out
+    assert "wezterm-git" in out
+    assert calls == [["sudo", "pacman", "-S", "--noconfirm", "--needed", "wezterm"]]
+
+
+def test_arch_nightly_never_installs_stable_over_an_existing_wezterm(monkeypatch):
+    """upgrade() passes "nightly" for wezterm-git; extra/wezterm conflicts with it."""
+    calls = _arch_pacman(monkeypatch, "nightly")
+    wezterm._pacman_install("nightly")
+    assert calls == []

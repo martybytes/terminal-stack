@@ -1068,6 +1068,17 @@ def _terminals(ask: Asker) -> list[str]:
         ("wezterm-nightly", "WezTerm nightly", "current builds; what this stack configures"),
         ("wezterm-stable", "WezTerm stable", "20240203 - upstream has not cut one since"),
     ]
+    default = ["wezterm-nightly"]
+    # Arch packages only stable; nightly is AUR `wezterm-git`, built from source,
+    # which the installer never runs for you. Defaulting to nightly there put a
+    # promise on the review screen that the install could not keep.
+    if plat.is_arch():
+        options[0] = (
+            "wezterm-nightly",
+            "WezTerm nightly",
+            "AUR wezterm-git; you build it - stable until then",
+        )
+        default = ["wezterm-stable"]
     # Ghostty is a macOS row. Windows has no Ghostty this stack configures, and
     # a headless Linux host has no GUI at all -- offering it there would take an
     # answer and then do nothing with it.
@@ -1076,7 +1087,7 @@ def _terminals(ask: Asker) -> list[str]:
     return ask.tick(
         "Terminal emulator:",
         options,
-        ["wezterm-nightly"],
+        default,
         "  Nothing installs unless you tick it, and neither channel ever upgrades\n"
         "  on its own. Ticking both WezTerm rows installs nightly.",
         exclusive=TERMINAL_GROUP,
