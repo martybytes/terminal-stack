@@ -182,3 +182,25 @@ def test_an_unusable_state_dir_reports_failure(tmp_path, monkeypatch):
     importlib.reload(keystore)
     assert keystore.set_value(keystore.ANTHROPIC_API_KEY, "x") is False
     assert keystore.get(keystore.ANTHROPIC_API_KEY) == ""
+
+
+def test_clearing_an_override_lets_the_saved_value_win_again(tmp_path, monkeypatch):
+    """The dashboard writes overrides; without a way to remove one, a single click would
+    shadow every later `tstack config tts` change to that key."""
+    local = _isolate(tmp_path, monkeypatch)
+    (local.parent / "config.json").write_text(
+        json.dumps({"voices": {"projects": "alpha=am_adam"}}), encoding="utf-8")
+    cfg = _cfg()
+    cfg.write_local_many({"voices.projects": "alpha=bf_emma", "music.mode": "pause"})
+    assert cfg.get("voices.projects") == "alpha=bf_emma"
+
+    assert cfg.clear_local_many(["voices.projects", "no.such.key"]) == 1
+    assert cfg.get("voices.projects") == "alpha=am_adam"
+    saved = json.loads(local.read_text(encoding="utf-8"))
+    assert "voices" not in saved, "an emptied branch is pruned"
+    assert saved["music"]["mode"] == "pause", "other overrides survive"
+
+
+def test_clearing_with_no_local_file_is_a_no_op(tmp_path, monkeypatch):
+    _isolate(tmp_path, monkeypatch)
+    assert _cfg().clear_local_many(["music.mode"]) == 0

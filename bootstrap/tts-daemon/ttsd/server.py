@@ -8,9 +8,11 @@ blocks on speech.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.parse
@@ -20,6 +22,8 @@ from urllib.parse import urlsplit
 from . import PROTOCOL_VERSION, history, mute
 from .config import logs_dir
 from . import keystore, settings_schema
+from . import voices as voice_list
+from .registry import parse_project_voices
 from .logtail import LogTail, parse_line
 from .webui import PAGE
 from .events import EventError, parse_event
@@ -54,6 +58,18 @@ def _key_text(described: dict) -> str:
 
 _MAX_BODY = 256 * 1024
 
+# Kokoro voice ids are `af_heart`, `bm_george`, `zf_xiaobei`. Anything else is refused
+# before it reaches the engine, so the sample route cannot be used to post arbitrary input.
+_VOICE_ID = re.compile(r"^[a-z0-9]{1,4}_[a-z0-9_]{1,40}$")
+_AUDIO_TYPES = {"mp3": "audio/mpeg", "wav": "audio/wav", "opus": "audio/ogg",
+                "flac": "audio/flac", "aac": "audio/aac", "pcm": "application/octet-stream"}
+_VOICE_KEYS = frozenset({"voices.pool", "voices.perSession", "voices.byProject",
+                         "voices.projects"})
+
+
+def _pins_csv(pins: dict[str, str]) -> str:
+    return ",".join(f"{name}={voice}" for name, voice in sorted(pins.items()))
+
 
 class App:
     """Shared wiring passed to both listeners."""
@@ -74,6 +90,29 @@ class App:
         # for the interpreter to reap. listener.shutdown() stops the accept loop but says
         # nothing to a response already in progress.
         self.stopping = threading.Event()
+        self._voice_cache: tuple[float, list[str], str] = (0.0, [], "")
+        self._voice_lock = threading.Lock()
+
+    def kokoro_voices(self) -> tuple[list[str], str]:
+        """(voice ids, error). Cached for a minute: the Voices tab asks on every visit and
+        the engine's list only changes when its image does."""
+        with self._voice_lock:
+            stamp, names, error = self._voice_cache
+            if names and time.monotonic() - stamp < 60:
+                return names, ""
+            try:
+                names, error = voice_list.kokoro_voices(self.cfg, timeout=4), ""
+            except Exception as exc:  # an unreachable engine is a state, not an error
+                names, error = [], f"Kokoro did not answer: {type(exc).__name__}: {exc}"
+            self._voice_cache = (time.monotonic(), names, error)
+            return names, error
+
+    def apply_voice_settings(self) -> None:
+        """Hand the current voice settings to the live registry (no restart needed)."""
+        try:
+            self.registry.reconfigure_from(self.cfg)
+        except Exception as exc:  # never fail a write over this
+            log.warning("could not apply voice settings live: %s", exc)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -172,6 +211,16 @@ class _Handler(BaseHTTPRequestHandler):
         if route == "/v1/logs/stream":
             self._stream_logs()
             return
+        if route == "/v1/voices":
+            self._send(200, self._voices_payload())
+            return
+        if route == "/v1/projects":
+            self._send(200, self._projects_payload())
+            return
+        if route == "/v1/history/hourly":
+            query = urllib.parse.parse_qs(urlsplit(self.path).query)
+            self._send(200, {"hours": history.hourly(_qs_int(query, "hours", 24))})
+            return
         if self.path == "/healthz":
             self._send(200, {
                 "ok": True,
@@ -209,7 +258,10 @@ class _Handler(BaseHTTPRequestHandler):
                     "project": s.project_name,
                     "spoken": app.registry.spoken_name(s),
                     "ordinal": s.ordinal,
-                    "voice": s.voice,
+                    "voice": app.registry.voice_for(
+                        s, str(app.cfg.get("kokoro.voice", "am_adam"))),
+                    "voiceSource": app.registry.voice_source(s.project_name),
+                    "source": s.source,
                     "pane": s.pane,
                     "lastState": s.last_state,
                     "lastSeen": s.last_seen,
@@ -244,7 +296,8 @@ class _Handler(BaseHTTPRequestHandler):
     # rather than compromises now that a dead daemon restarts itself on the next hook).
     _TOKEN_ROUTES = frozenset({
         "/v1/config/set", "/v1/secrets/set", "/v1/summarizer/test", "/v1/daemon/restart",
-        "/v1/mute", "/v1/dnd", "/v1/speak",
+        "/v1/mute", "/v1/dnd", "/v1/speak", "/v1/config/clear", "/v1/voices/sample",
+        "/v1/voices/assign", "/v1/stop",
     })
 
     def _token_ok(self) -> bool:
@@ -276,6 +329,24 @@ class _Handler(BaseHTTPRequestHandler):
                        {"ok": ok, "secret": keystore.describe(
                            name, str(app.cfg.get("summarize.haiku.keyEnv",
                                                  "ANTHROPIC_API_KEY")))})
+            return
+        if route == "/v1/config/clear":
+            body = self._read_json() or {}
+            keys = [str(k) for k in (body.get("keys") or []) if str(k) in settings_schema.BY_KEY]
+            removed = app.cfg.clear_local_many(keys)
+            if _VOICE_KEYS.intersection(keys):
+                app.apply_voice_settings()
+            self._send(200, {"removed": removed})
+            return
+        if route == "/v1/voices/sample":
+            self._voice_sample()
+            return
+        if route == "/v1/voices/assign":
+            self._voice_assign()
+            return
+        if route == "/v1/stop":
+            app.dispatcher.playback.stop()
+            self._send(200, {"stopped": True})
             return
         if route == "/v1/summarizer/test":
             self._send(200, self._summarizer_test())
@@ -311,13 +382,19 @@ class _Handler(BaseHTTPRequestHandler):
             if mute.is_muted():
                 self._send(200, {"muted": True})
                 return
+            voice = str(body.get("voice") or "")
+            project = str(body.get("project") or "")
+            if not voice and project:
+                # Speak as that project would: its pinned or pool voice, else the default.
+                voice = app.registry.project_voice(project)
             threading.Thread(
-                target=self._speak_raw, args=(text, str(body.get("voice") or "")),
+                target=self._speak_raw, args=(text, voice),
                 daemon=True, name="ttsd-speak-raw",
             ).start()
             self._send(202, {"queued": True})
         elif self.path == "/v1/config/reload":
             app.cfg.reload()
+            app.apply_voice_settings()
             self._send(200, {"ok": True})
         elif self.path == "/v1/duck/release":
             app.audio.force_restore()
@@ -390,7 +467,149 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             written = len(clean)
             log.info("dashboard wrote %d setting(s): %s", written, ", ".join(sorted(clean)))
+            if _VOICE_KEYS.intersection(clean):
+                self.app.apply_voice_settings()
         self._send(200, {"written": written, "errors": errors})
+
+    # ── voices ────────────────────────────────────────────────────────────
+
+    def _voices_payload(self) -> dict:
+        app = self.app
+        names, error = app.kokoro_voices()
+        reg = app.registry
+        default = str(app.cfg.get("kokoro.voice", "am_adam"))
+        pins = dict(reg.project_voices)
+        known = set(names)
+        # Keep voices the settings name even when the engine is down or lacks them, so a
+        # stale pin shows up as stale instead of vanishing.
+        extra = sorted(({default} | set(reg.voice_pool) | set(pins.values())) - known)
+        rows = []
+        for name in names + extra:
+            rows.append({
+                "id": name,
+                "label": name.split("_", 1)[-1].replace("_", " ").title(),
+                "lang": name[:1],
+                "sex": {"f": "female", "m": "male"}.get(name[1:2], ""),
+                "describe": voice_list.describe(name),
+                "english": bool(voice_list.ENGLISH.match(name)),
+                "available": name in known,
+                "inPool": name in reg.voice_pool,
+                "isDefault": name == default,
+            })
+        return {
+            "voices": rows,
+            "pool": list(reg.voice_pool),
+            "default": default,
+            "byProject": reg.by_project,
+            "perSession": reg.per_session_voice,
+            "pins": pins,
+            "engine": str(app.cfg.get("engine", "kokoro")),
+            "error": error,
+        }
+
+    def _projects_payload(self) -> dict:
+        app = self.app
+        reg = app.registry
+        default = str(app.cfg.get("kokoro.voice", "am_adam"))
+        merged: dict[str, dict] = {}
+
+        def entry(name: str) -> dict:
+            key = name.strip().lower()
+            if key not in merged:
+                merged[key] = {"name": name.strip(), "spoken": 0, "events": 0,
+                               "lastTs": None, "sessions": 0, "sessionVoices": []}
+            return merged[key]
+
+        for row in history.projects():
+            item = entry(row["project"])
+            item["spoken"] += int(row["spoken"] or 0)
+            item["events"] += int(row["events"] or 0)
+            item["lastTs"] = max(item["lastTs"] or 0, row["last_ts"] or 0) or None
+        for sess in reg.all():
+            item = entry(sess.project_name)
+            item["sessions"] += 1
+            item["sessionVoices"].append(reg.voice_for(sess, default))
+            item["lastTs"] = max(item["lastTs"] or 0, sess.last_seen)
+        for name in reg.project_voices:
+            entry(name)
+        out = []
+        for item in merged.values():
+            item["voice"] = reg.project_voice(item["name"]) or default
+            item["source"] = reg.voice_source(item["name"])
+            item["pinned"] = reg.project_voices.get(item["name"].lower(), "")
+            out.append(item)
+        out.sort(key=lambda r: -(r["lastTs"] or 0))
+        _, eff_local = app.cfg.layers()
+        local_pins = isinstance(eff_local.get("voices"), dict) and \
+            "projects" in eff_local["voices"]
+        return {"projects": out, "default": default, "byProject": reg.by_project,
+                "perSession": reg.per_session_voice, "pool": list(reg.voice_pool),
+                "pinsLayer": "local" if local_pins else "saved"}
+
+    def _voice_sample(self) -> None:
+        """Synthesize a line in one voice and return the audio to the page to play.
+
+        Played by the browser rather than the daemon, so a run of samples queues cleanly
+        (the page waits for each to end) and auditioning never ducks your music.
+        """
+        app = self.app
+        body = self._read_json() or {}
+        voice = str(body.get("voice") or "")
+        if not _VOICE_ID.match(voice):
+            self._send(400, {"error": "not a Kokoro voice id"})
+            return
+        text = " ".join(str(body.get("text") or "").split())[:400]
+        if not text:
+            text = f"Hello, I am {voice.split('_', 1)[-1]}. This is how I sound."
+        speed = None
+        if body.get("speed") not in (None, ""):
+            try:
+                speed = min(2.0, max(0.5, float(body["speed"])))
+            except (TypeError, ValueError):
+                speed = None
+        media = app.synth._synth_kokoro(text, voice, speed)
+        if media is None:
+            self._send(502, {"error": "Kokoro produced no audio for " + voice})
+            return
+        try:
+            data = media.read_bytes()
+        except OSError as exc:
+            self._send(500, {"error": str(exc)})
+            return
+        finally:
+            with contextlib.suppress(OSError):
+                media.unlink()
+        ctype = _AUDIO_TYPES.get(media.suffix.lstrip(".").lower(), "application/octet-stream")
+        self._send_raw(200, data, ctype)
+
+    def _voice_assign(self) -> None:
+        """Pin (or unpin, with an empty voice) one project, and apply it at once."""
+        app = self.app
+        body = self._read_json() or {}
+        project = str(body.get("project") or "").strip()
+        voice = str(body.get("voice") or "").strip()
+        if not project or "," in project or "=" in project or len(project) > 120:
+            self._send(400, {"error": "a project name without commas or '='"})
+            return
+        if voice and not _VOICE_ID.match(voice):
+            self._send(400, {"error": "not a Kokoro voice id"})
+            return
+        pins = parse_project_voices(app.cfg.get("voices.projects", ""))
+        if voice:
+            pins[project.lower()] = voice
+        else:
+            pins.pop(project.lower(), None)
+        if not app.cfg.write_local_many({"voices.projects": _pins_csv(pins)}):
+            self._send(500, {"error": "could not write local.json"})
+            return
+        app.apply_voice_settings()
+        log.info("dashboard %s %s", "pinned" if voice else "unpinned",
+                 f"{project}={voice}" if voice else project)
+        self._send(200, {"project": project,
+                         "voice": app.registry.project_voice(project) or str(
+                             app.cfg.get("kokoro.voice", "am_adam")),
+                         "source": app.registry.voice_source(project),
+                         "pins": app.registry.project_voices})
 
     def _summarizer_test(self) -> dict:
         """Run the configured mode and report what actually happened.

@@ -56,7 +56,8 @@ class Synth:
         except (TypeError, ValueError):
             return float(self.cfg.get("kokoro.speed", 1.0))
 
-    def _synth_kokoro(self, text: str, voice: str) -> Path | None:
+    def _synth_kokoro(self, text: str, voice: str,
+                      speed: float | None = None) -> Path | None:
         url = str(self.cfg.get("kokoro.url", "http://127.0.0.1:8880"))
         fmt = str(self.cfg.get("kokoro.format", "mp3"))
         payload = {
@@ -64,7 +65,7 @@ class Synth:
             "input": text,
             "voice": voice or str(self.cfg.get("kokoro.voice", "am_adam")),
             "response_format": fmt,
-            "speed": self._effective_speed(),
+            "speed": speed if speed is not None else self._effective_speed(),
         }
         return self._post_speech(url, payload,
                                  float(self.cfg.get("kokoro.timeoutSec", 15)), fmt)
@@ -97,7 +98,10 @@ class Synth:
                 data = resp.read()
             if not data:
                 return None
-            out = Path(tempfile.gettempdir()) / f"ttsd-{abs(hash(payload['input'])) % 10**8}.{fmt}"
+            # The voice is part of the name: the dashboard plays one line in several voices
+            # back to back, and a name keyed on the text alone let them overwrite each other.
+            key = (payload["input"], payload.get("voice", ""), payload.get("speed"))
+            out = Path(tempfile.gettempdir()) / f"ttsd-{abs(hash(key)) % 10**8}.{fmt}"
             out.write_bytes(data)
             return out
         except Exception as exc:  # noqa: BLE001 — every engine failure falls through
