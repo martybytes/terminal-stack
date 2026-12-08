@@ -17,6 +17,17 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
   others can read and CRLF in `~/.ssh/config`. `--fix` repairs them, asking first; `--fix --yes`
   applies only the ones that ask nothing. `doc windows/ssh-server`.
 
+- **Past prompts collapse to `❯ cmd` in bash on Omarchy (12/01/2026).** zsh already did this;
+  with `stackShell = bash` the two-line starship prompt stayed above every command and made
+  scrollback hard to copy. Same setting and styles (`tstack config prompt transient`). A continued
+  or multi-line command, or one abandoned with Ctrl+C, keeps its full prompt.
+- **Omarchy can keep bash (`stackShell`, 12/01/2026).** The install wizard now asks, on Omarchy
+  only, which shell the stack's commands live in, and recommends bash. With `bash`, one marker
+  block in `~/.bashrc` sources `~/.config/terminal-stack/bashrc`, so `tstack`, `ws*`, `wso`, `doc`,
+  `cc*`/`cy*` and `clipcopy` work in the shell Super+Return opens. They are shims that run the
+  real zsh functions in a child zsh, so there is no second implementation. `tstack config shell
+  zsh|bash` switches, and switching back to zsh restores `~/.bashrc` byte for byte. The login
+  shell is never changed. Existing installs keep zsh; herdr's `auto` pane shell follows the choice.
 - **`tstack keys`: every keyboard shortcut on this PC in one CSV (11/17/2026, Windows).** It
   probes every global hotkey combination and reads the shortcuts of Windows itself, Start-menu
   `.lnk` files, PowerToys, WezTerm, Windows Terminal, VS Code/Cursor/Zed, herdr, Claude Code,
@@ -27,6 +38,50 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Fixed
 
+- **agentmemory no longer piles up stale search-index copies (12/01/2026).** Each index save
+  writes a new 2 MB-shard generation and deletes the old one only once the new one is published,
+  so a worker killed mid-save by a 2 GB heap OOM stranded a whole generation, and the iii engine
+  loaded them all: 385 orphaned files (738 MB), engine at 6.9 GB, 11 worker crashes in one day.
+  `prune-index-shards.mjs` now removes unreferenced shards on every start, before the engine
+  loads (`index shard prune:` in the log; `AGENTMEMORY_PRUNE_INDEX_SHARDS=false` turns it off),
+  and the worker heap defaults to 4 GB.
+- **agentmemory's engine no longer creeps up without bound (12/01/2026).** With 522 MB of state
+  on disk the iii engine still climbed from 2.2 GB to 5.1 GB in 22 minutes and kept going. It was
+  glibc malloc fragmentation, not data: the engine rewrites whole scopes from 21 threads.
+  `MALLOC_ARENA_MAX=2` is now the default, and the engine levels off around 3.2 GB.
+  `AGENTMEMORY_III_OBSERVABILITY=false` turns iii's in-memory traces, metrics and logs off; it
+  was tested here and made no difference, so the default stays on.
+- **Work in a git worktree is filed under its repo again (12/03/2026).** The agentmemory hooks
+  name a project after `git rev-parse --show-toplevel`, which in a linked worktree is the
+  worktree's own folder. Claude Code's parallel agents run in `.claude/worktrees/wf_*`, so one
+  helix session showed up as nine projects (`wf_837c2cea-e6b-1` ... `-9`). `ts-agentmemory`
+  now patches every hook that resolves a project to use the checkout that owns the shared
+  `.git`. For Claude Code that includes the capture hooks (`post-tool-use.mjs` and the rest),
+  which get only this edit. Re-run `ts-agentmemory -Apply` (or `--apply`) and restart agents.
+  Records already filed under `wf_*` keep that name.
+- **The agentmemory worker heap defaults to 8 GB (12/03/2026).** At 4 GB it still hit the heap
+  limit 3 times in one afternoon, and after a restart it sat at 3.7 GB spending a full core on
+  garbage collection while the gateway timed out every request. An `AGENTMEMORY_NODE_OPTIONS`
+  line in `.env` overrides the default, so raise it there as well.
+- **No more `can't change option: zle` from the bash shims.** fzf's zsh init now loads only when
+  stdin is a terminal; without one it printed that twice for every shim run with redirected stdin.
+- **The installers no longer print every file's full diff (12/01/2026).** The final `chezmoi apply -v`
+  dumped ~6,000 lines on a fresh install and buried the warnings and the "Next:" lines. The
+  installers now print how many files are new, name each EXISTING file that changes, and save the
+  full diff to `~/.local/state/terminal-stack/apply-<timestamp>.diff` (`ts-apply.sh --summary`).
+- **`~/uv.lock` is no longer deployed into your home directory.** It was the one repo-root file
+  missing from `.chezmoiignore`; a test now fails on any root file that is neither a chezmoi source
+  entry nor ignored. An existing `~/uv.lock` is stray and safe to delete.
+- **The `prompt`-scope review now lists the stack shell on Omarchy.** It is pinned rather than asked
+  there, but still adds a block to `~/.bashrc`, and "everything else left alone" said otherwise.
+- **atuin failed on Ubuntu 22.04 with "GLIBC_2.39 not found" (11/24/2026, Linux).** The
+  GitHub-release fallback fetched upstream's `-unknown-linux-gnu` build, which links the
+  glibc of whatever runner built it — newer than 22.04's 2.35. Every fallback that has one
+  (atuin, yazi/ya, uv/uvx, ruff, llmfit, eza, delta, dust, bottom, bandwhich) now fetches the
+  static `-musl` build, and `common_install_github_binary` prefers musl whenever a pattern
+  matches both. eza and delta have no aarch64 musl build, so ARM still gets gnu there. A
+  machine that already has a broken binary keeps it (the installer skips anything on
+  `PATH`): `doc common/tools/atuin` has the one-line fix.
 - **Claude sessions started with `cc*` now show in herdr's agents list (11/17/2026).** The
   wrappers set `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` to keep their tab title, and Claude Code
   also reads that variable as "don't report agent status" (OSC 7501), which is the only way

@@ -10,6 +10,7 @@ CLAUDE.md
 AGENTS.md
 REVAMP-PLAN.md
 pyproject.toml
+uv.lock
 LICENSE
 .gitignore
 .gitattributes
@@ -99,6 +100,15 @@ scripts/**
 .tmux.conf
 {{ else }}
 .config/tmux/**
+{{ end }}
+{{- /* bash on Omarchy (stackShell). ~/.bashrc is touched ONLY on Omarchy: it is
+       the one target whose login shell the stack never changes. The splice
+       still runs there when stackShell = zsh, because that is how the block is
+       REMOVED. The shim file is inert without the block, so it stays gated on
+       the distro alone rather than flapping with the setting. */ -}}
+{{ if ne (index . "distroId" | default "") "omarchy" }}
+.bashrc
+.config/terminal-stack/bashrc
 {{ end }}
 
 {{- /* WezTerm GUI config. macOS, and now Omarchy.

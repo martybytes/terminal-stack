@@ -263,9 +263,9 @@ if [ ! -f "$TOML" ]; then
 fi
 
 # 5. chezmoi apply
-echo "$INFO Running chezmoi apply -v"
+echo "$INFO Running chezmoi apply"
 APPLY_RC=0
-bash "$TARGET_DIR/bootstrap/ts-apply.sh" -v </dev/null || APPLY_RC=$?
+bash "$TARGET_DIR/bootstrap/ts-apply.sh" --summary </dev/null || APPLY_RC=$?
 if [ "$APPLY_RC" = 4 ]; then
     # Conflicts, explained above, nothing written. Everything else installed.
     echo "$INFO Everything else is installed. Re-run the apply once you have decided."
@@ -304,7 +304,14 @@ LOGIN_SHELL="$(getent passwd "$USER" | cut -d: -f7)"
 # send the user off to "fix" the thing the installer just decided on purpose.
 if [ -r /etc/os-release ] && grep -qi '^ID=omarchy' /etc/os-release; then
     echo "    Shell:  login shell is $LOGIN_SHELL, left alone (Omarchy is bash-first)."
-    echo "    Next:   run 'zsh -l' for the stack's zsh, or point your terminal at it."
+    # Which shell the stack's commands went to is the wizard's stackShell answer.
+    # The marker in ~/.bashrc is the proof it landed, not the saved setting.
+    if grep -q 'terminal-stack-bash-start' "$HOME/.bashrc" 2>/dev/null; then
+        echo "    Next:   open a new terminal; tstack, ws, doc and cc* are in your bash."
+    else
+        echo "    Next:   run 'zsh -l' for the stack's zsh, or point your terminal at it."
+        echo "            (or 'tstack config shell bash' to bring the commands to bash)"
+    fi
     exit 0
 fi
 case "$LOGIN_SHELL" in

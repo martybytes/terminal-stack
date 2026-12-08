@@ -4560,3 +4560,38 @@ ownership of files is not something a dotfiles tool should do.
 touches the cause; the failure message says so in as many words, because they
 are the two things a search result will suggest next.
 
+## Why bash on Omarchy delegates to zsh instead of being a port
+
+Omarchy is bash-first, and the stack already refused to `chsh` there. But every
+command people actually type -- `tstack`, `ws*`, `wso`, `doc`, `cc*`/`cy*` --
+lived only in `dot_zshrc`, so "keep bash" meant "go without the stack". The
+wizard now asks (`stackShell`, Omarchy only, recommending bash).
+
+**The bash side is shims over zsh, not a translation.** The core set is ~1,200
+lines of zsh (`tstack update`/`rollback` and the clone resolvers alone are a few
+hundred), full of zsh-isms: `always` blocks, `${PWD:t}`, `${(f)...}`,
+`(N)` globs. A bash twin would be the third copy of logic this repo already
+keeps twice (zsh and pwsh), and the twins here have drifted every time
+something was not pinned by a test. A shim runs `zsh -ic '<fn> "$@"'`, so the
+function a bash user runs IS the function a zsh user runs.
+
+**Directory changes come back on fd 3.** A child cannot `cd` its parent, so the
+cd-shims run the zsh function, print the child's final `$PWD` to fd 3, and bash
+`cd`s there. fd 4 carries bash's real stdout into the child, so `ws --show`
+still prints normally and only the directory travels on the side channel.
+
+**Costs, accepted:** one zsh start per command, and zsh as a quiet dependency
+(the bootstrap installs it on every target anyway, and omarchy-zsh with it).
+`TS_DELEGATED_FROM=bash` tells `dot_zshrc` it is a throwaway child, so `tstack
+update` never offers to `exec zsh` inside it -- that would have stranded the
+user in zsh.
+
+**`~/.bashrc` is spliced, never owned**, for the same reason as `~/.zshenv`:
+Omarchy's rc chain and other tools' blocks live there. The splice is pure Python
+on binary stdin/stdout rather than `$(cat)`, which drops trailing newlines; that
+is what lets `stackShell = zsh` restore the file byte for byte.
+
+**The chezmoi default is zsh, the wizard default is bash.** An Omarchy install
+that predates the question keeps the shell it had through `tstack update`; only
+a wizard run, where someone is choosing, lands on bash.
+

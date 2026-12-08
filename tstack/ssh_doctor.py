@@ -271,8 +271,10 @@ exit 0
 # .bak.YYYYMMDD, then .1, .2: never clobber a same-day backup.
 POSIX_CRLF_FIX = r"""f="$1"; b="$f.bak.$(date +%Y%m%d)"; n=1
 while [ -e "$b" ]; do b="$f.bak.$(date +%Y%m%d).$n"; n=$((n+1)); done
-cp -p "$f" "$b" && sed -i 's/\r$//' "$f"
+cp -p "$f" "$b" && tr -d '\r' < "$b" > "$f"
 """
+# tr, not `sed -i 's/\r$//'`: BSD sed (macOS) wants an argument after -i and reads
+# \r as a literal r. Writing through the existing file keeps its mode and owner.
 
 
 def parse_probe(out: str) -> dict[str, list[tuple[int, str]]]:

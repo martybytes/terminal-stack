@@ -63,6 +63,40 @@ function Get-TsAmAgentUrl([string]$Agent) {
 
 # ---- the edits ---------------------------------------------------------------
 
+# Every hook script that carries the vendor resolveProject. stop.mjs and post-commit.mjs
+# do not. Claude's capture hooks (post-tool-use and friends) get only this edit, via
+# Get-AmWorktreeEdit: they are not otherwise patched for Claude, and widening the full
+# edit set to them would also change their URL fallback and add the Codex duplicate guard.
+$script:AmProjectScripts = @('session-start.mjs', 'prompt-submit.mjs', 'pre-tool-use.mjs',
+    'post-tool-use.mjs', 'post-tool-failure.mjs', 'pre-compact.mjs', 'session-end.mjs',
+    'notification.mjs', 'subagent-start.mjs', 'subagent-stop.mjs', 'task-completed.mjs')
+
+# A linked git worktree reports its own folder as --show-toplevel, so agents running in
+# parallel worktrees (Claude Code's .claude/worktrees/wf_*) were each filed as their own
+# project ("wf_837c2cea-e6b-4") instead of the repo's. --git-common-dir names the shared
+# .git; when it is absolute and ends in .git, its parent is the owning checkout. In the
+# main checkout git prints it relative (".git", "../.git"), so that case keeps the
+# vendor's top-level basename. No new imports: the vendor files import only basename.
+function Get-AmWorktreeEdit {
+    return New-AmEdit 'worktrees file under their repo' $script:AmProjectScripts `
+        ('@T@Tconst top = execSync("git rev-parse --show-toplevel", {@N' +
+         '@T@T@Tcwd: dir,@N@T@T@Tstdio: [@N@T@T@T@T"ignore",@N@T@T@T@T"pipe",@N@T@T@T@T"ignore"@N@T@T@T],@N@T@T@Ttimeout: 500@N' +
+         '@T@T}).toString().trim();@N' +
+         '@T@Tif (top) return basename(top);') `
+        ('@T@T// terminal-stack: a linked worktree files under the checkout that owns it.@N' +
+         '@T@Tconst amGit = execSync("git rev-parse --show-toplevel --git-common-dir", {@N' +
+         '@T@T@Tcwd: dir,@N@T@T@Tstdio: [@N@T@T@T@T"ignore",@N@T@T@T@T"pipe",@N@T@T@T@T"ignore"@N@T@T@T],@N@T@T@Ttimeout: 500@N' +
+         '@T@T}).toString().trim().split(/\r?\n/);@N' +
+         '@T@Tconst top = amGit[0];@N' +
+         '@T@Tconst amCommon = (amGit[1] || "").trim();@N' +
+         '@T@Tif (/^([A-Za-z]:)?[\\/]/.test(amCommon) && /[\\/]\.git[\\/]?$/.test(amCommon)) {@N' +
+         '@T@T@Tconst amOwner = basename(amCommon.replace(/[\\/]\.git[\\/]?$/, ""));@N' +
+         '@T@T@Tif (amOwner) return amOwner;@N' +
+         '@T@T}@N' +
+         '@T@Tif (top) return basename(top);') `
+        -Marker 'git rev-parse --show-toplevel --git-common-dir'
+}
+
 function Get-AmHookEdits {
     [CmdletBinding()]
     param(
@@ -113,6 +147,10 @@ function Get-AmHookEdits {
     $edits += New-AmEdit 'pre-tool-use enrich carries a project' @('pre-tool-use.mjs') `
         ('@Tconst project = typeof data.project === "string" && data.project.trim().length > 0 ? data.project.trim() : void 0;') `
         ('@Tconst project = typeof data.project === "string" && data.project.trim().length > 0 ? data.project.trim() : resolveProject(hookCwd(data) || process.cwd());')
+
+    # 2d. Worktrees file under the repo that owns them. Must follow 2b, which inserts
+    #     the vendor resolveProject into pre-tool-use for this edit to rewrite.
+    $edits += Get-AmWorktreeEdit
 
     # Prompt-level retrieval, for every agent. This used to be Codex/Cursor-only on the
     # theory that Claude "already retrieves on file tools and at session start". It does

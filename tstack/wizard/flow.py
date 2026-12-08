@@ -52,6 +52,7 @@ class Answers:
     wez_mux: str = "off"
     wez_restore: str = "off"
     atuin: str = "off"
+    shell: str = "zsh"
     herdr: str = "off"
     ssh_server: str = "off"
     ssh_targets: str = "both"
@@ -384,6 +385,7 @@ def collect(console: Console, ask_terminals: bool = False, ask: Asker | None = N
             wez_mux=_saved_on_off("weztermMux"),
             wez_restore=_saved_on_off("weztermRestore"),
             atuin=_saved_on_off("atuinEnabled"),
+            shell=_saved_shell(),
             herdr=_saved_on_off("herdrConfig"),
             **ssh_fields(ssh_saved()),
             apps=store.get("apps", "").split(),
@@ -456,6 +458,9 @@ def collect(console: Console, ask_terminals: bool = False, ask: Asker | None = N
             "  Reversible with `tstack config atuin off`." + atuin_where,
         )
     )
+
+    # ----------------------------------------------------------------- shell
+    shell = _shell(ask)
 
     # ------------------------------------------------------------------ apps
     selected = _apps(ask, app_class, bare)
@@ -559,6 +564,7 @@ def collect(console: Console, ask_terminals: bool = False, ask: Asker | None = N
         wez_mux=wez_mux,
         wez_restore=wez_restore,
         atuin=atuin,
+        shell=shell,
         herdr=herdr,
         **ssh_fields(ssh),
         apps=selected,
@@ -724,6 +730,43 @@ def _saved_tmux() -> str:
     """
     default = "ctrl-space" if plat.is_omarchy() else "ctrl-b"
     return _env("TS_TMUX") or store.get("tmuxPrefix", "") or default
+
+
+def _saved_shell() -> str:
+    """The saved stack shell, defaulting to bash on Omarchy and zsh elsewhere.
+
+    The chezmoi default is zsh, so an install that predates the question keeps
+    the shell it had. Only the wizard defaults Omarchy to bash, because only the
+    wizard is a moment where someone is choosing.
+    """
+    default = "bash" if plat.is_omarchy() else "zsh"
+    value = _env("TS_SHELL") or store.get("stackShell", "") or default
+    return value if value in ("zsh", "bash") else default
+
+
+def _shell(ask: Asker) -> str:
+    """Which shell the stack's commands live in. Asked on Omarchy only.
+
+    Everywhere else the stack is zsh and there is nothing to choose: Debian,
+    Ubuntu, WSL, macOS and plain Arch all chsh to it. Omarchy never does,
+    because its desktop is bash-first, so there the question is real.
+    """
+    if not plat.is_omarchy():
+        return "zsh"
+    if _env("TS_SHELL"):
+        return _saved_shell()
+    return ask.choose(
+        "Shell for the stack's commands (tstack, ws, doc, cc...):",
+        [
+            ("bash", "bash", "keep Omarchy's shell; the commands arrive as shims"),
+            ("zsh", "zsh", "the full stack: transient prompt, highlighting"),
+        ],
+        _saved_shell(),
+        "  RECOMMENDATION: bash. Omarchy's aliases and functions live in its bash\n"
+        "  rc, and the login shell is never changed either way. With bash, one\n"
+        "  block is added to ~/.bashrc and the stack's commands run through zsh\n"
+        "  behind the scenes. Reversible with `tstack config shell zsh`.",
+    )
 
 
 def _show_prompt(console: Console, preset: str) -> None:
@@ -1380,6 +1423,11 @@ def review(console: Console, answers: Answers) -> None:
     console.say(f"    Prompt           {answers.starship}")
     if answers.profile == PROFILE_PROMPT:
         console.say(f"    Theme            {theme_label}")
+        # Pinned rather than asked on this scope, and it still changes a file
+        # (~/.bashrc gains one block), so it is listed -- "left alone" below
+        # must not be the only thing the review says about it.
+        if plat.is_omarchy():
+            console.say(f"    Stack shell      {answers.shell} (login shell left alone)")
         console.say("    Everything else  left alone (no tools, no configs, no agents)")
         return
     console.say(f"    For development  {answers.development}")
@@ -1390,6 +1438,8 @@ def review(console: Console, answers: Answers) -> None:
     console.say(f"    WezTerm mux      {answers.wez_mux}")
     console.say(f"    Session restore  {answers.wez_restore}")
     console.say(f"    atuin (Ctrl+R)   {answers.atuin}")
+    if plat.is_omarchy():
+        console.say(f"    Stack shell      {answers.shell} (login shell left alone)")
     console.say(f"    herdr config     {answers.herdr}")
     ssh = ssh_answers(answers)
     if ssh.get("sshServer") == "on":

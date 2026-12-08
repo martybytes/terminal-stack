@@ -870,6 +870,13 @@ _ts_offer_zsh_restart() {
   echo
   echo "==> Shell configuration changed."
   echo "The files on disk are current, but this shell still has the old functions loaded."
+  # Running for bash's shims (~/.config/terminal-stack/bashrc): this zsh is a
+  # throwaway child, so exec'ing a new one would strand the user inside zsh.
+  # Every later shim already starts a fresh zsh, so nothing needs reloading.
+  if [[ -n "${TS_DELEGATED_FROM:-}" ]]; then
+    echo "Your ${TS_DELEGATED_FROM} commands pick this up on their next run; nothing to restart."
+    return 0
+  fi
   if [[ ! -o interactive || ! -t 0 || ! -t 1 ]]; then
     echo "Start a fresh shell to activate them: exec zsh"
     return 0
@@ -1648,7 +1655,12 @@ command -v zoxide >/dev/null && eval "$(zoxide init zsh)"
 # fzf --zsh exists from fzf 0.48+ (March 2024); older apt fzf prints
 # `unknown option: --zsh` on stderr. Redirect inside the process substitution
 # so the source just no-ops on older versions.
-command -v fzf    >/dev/null && source <(fzf --zsh 2>/dev/null)
+# Only with a terminal on stdin. Without one zsh cannot turn ZLE on, and fzf's
+# script restores its options on the way out -- zle among them -- which printed
+# "(eval):1: can't change option: zle" twice for every non-tty interactive zsh:
+# every bash shim run with redirected stdin (~/.config/terminal-stack/bashrc).
+# Its widgets need a terminal anyway, so nothing is lost.
+[[ -t 0 ]] && command -v fzf >/dev/null && source <(fzf --zsh 2>/dev/null)
 # fzf look & feel. Deliberately portable: no --preview here, because Ctrl-R and
 # Alt-C have nothing useful to preview and a broken preview command breaks the
 # widget. The Ctrl-T file preview is added separately, only when bat is present.

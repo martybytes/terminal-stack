@@ -33,6 +33,7 @@ SCALARS: dict[str, tuple[str, tuple[str, ...] | None]] = {
     "WezMux": ("TS_WEZ_MUX", ON_OFF),
     "WezRestore": ("TS_WEZ_RESTORE", ON_OFF),
     "Atuin": ("TS_ATUIN", ON_OFF),
+    "StackShell": ("TS_SHELL", ("zsh", "bash")),
     "Herdr": ("TS_HERDR", ON_OFF),
     "SshServer": ("TS_SSH_SERVER", ON_OFF),
     "SshTargets": ("TS_SSH_TARGETS", ("both", "windows", "wsl")),

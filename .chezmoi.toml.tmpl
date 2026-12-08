@@ -123,6 +123,13 @@ weztermRestore = {{ index . "weztermRestore" | default "off" | quote }}
        saved setting rather than a presence check, because the binary is often
        installed but dormant. `tstack config atuin on|off`. */}}
 atuinEnabled = {{ index . "atuinEnabled" | default "off" | quote }}
+{{- /* Which shell the stack's commands live in, on Omarchy: "bash" adds one
+       sourced block to ~/.bashrc (modify_dot_bashrc.tmpl) whose functions
+       delegate to zsh; "zsh" (default) is the stack as it always was. The
+       DEFAULT is zsh so an existing install never changes shell on update; the
+       wizard is what defaults Omarchy to bash. Never a chsh, either way.
+       `tstack config shell bash|zsh`. */}}
+stackShell = {{ index . "stackShell" | default "zsh" | quote }}
 {{- /* Which prompt. "terminal-stack" (default) is this repo's own two-line
        Starship config; anything else is one of Starship's built-in presets,
        rendered by `starship preset <name>` at apply time. The template falls

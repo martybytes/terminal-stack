@@ -69,6 +69,20 @@ getent passwd "$USER" | cut -d: -f7   # confirm it is still bash
 
 Do **not** run `sudo chsh -s /usr/bin/zsh`.
 
+**Or keep everything in bash.** The wizard asks which shell the stack's commands
+live in, and recommends bash here:
+
+```bash
+tstack config shell bash    # tstack, ws, wso, doc, cc*... in Omarchy's bash
+tstack config shell zsh     # back to zsh only; ~/.bashrc returns to what it was
+```
+
+With bash, one block in `~/.bashrc` sources `~/.config/terminal-stack/bashrc`.
+The commands there run the zsh versions behind the scenes, so zsh stays
+installed. Past prompts collapse to `❯ cmd` in bash too (`tstack config prompt
+transient`). Zsh-only: syntax highlighting, atuin's Ctrl+R.
+`c` and `cy` stay Omarchy's.
+
 The zsh base here is **omarchy-zsh**, not oh-my-zsh -- Omarchy's own package, so
 `zsh -l` has the same aliases and functions as the bash the desktop opens. The
 stack sources its files directly; do **not** run `omarchy-setup-zsh`, which would

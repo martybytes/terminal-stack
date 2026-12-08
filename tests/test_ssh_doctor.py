@@ -135,7 +135,7 @@ def test_posix_findings_name_each_problem_and_fix_it():
     assert by["file modes"].fix()
     assert sh.ran == ["chmod '600' '/h/.ssh/key.pem'", "chmod 'go-w' '/h/.ssh/config'"]
     assert by["CRLF in config"].fix()
-    assert sh.ran[-1].startswith("set -- '/h/.ssh/config'\n") and "sed -i" in sh.ran[-1]
+    assert sh.ran[-1].startswith("set -- '/h/.ssh/config'\n") and "tr -d" in sh.ran[-1]
     assert by["no passphrase"].fix() and keyed == ["/h/.ssh/id_ok"]
 
 

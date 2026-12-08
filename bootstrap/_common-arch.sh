@@ -151,7 +151,7 @@ common_install_selected_apps() {
     # common_arch_tag in _common-posix.sh (CPU architecture, not the distro).
     case " $apps " in *" llmfit "*)
         command -v llmfit >/dev/null 2>&1 \
-            || common_install_github_binary "AlexsJones/llmfit" "llmfit" "llmfit-.*-$(common_arch_tag rust)-unknown-linux-gnu\\.tar\\.gz$" \
+            || common_install_github_binary "AlexsJones/llmfit" "llmfit" "llmfit-.*-$(common_arch_tag rust)-unknown-linux-(musl|gnu)\\.tar\\.gz$" \
             || echo "$WARN llmfit unavailable (GitHub fallback failed)" ;;
     esac
 
@@ -254,7 +254,12 @@ common_login_shell_zsh() {
                 echo "$INFO Login shell: leaving $current_shell alone — Omarchy is bash-first."
                 echo "      Its aliases, functions and shell init live in \$OMARCHY_PATH/default/bash/rc,"
                 echo "      and chsh would silently take all of that away."
-                echo "      To use the stack's zsh here: run 'zsh -l', or point your terminal at it."
+                if [ "${TS_WIZ_SHELL:-zsh}" = bash ]; then
+                    echo "      The stack's commands (tstack, ws, doc, cc*) arrive in bash as shims;"
+                    echo "      zsh is still installed, because those shims run it behind the scenes."
+                else
+                    echo "      To use the stack's zsh here: run 'zsh -l', or point your terminal at it."
+                fi
                 ;;
         esac
         return 0

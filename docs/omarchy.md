@@ -40,6 +40,7 @@ before anything was written.
 | Language runtimes | **Omarchy** (mise) | `omarchy install dev-env <lang>` is entirely `mise use --global`, and the shims are on PATH from `env-bootstrap`. `fnm`, `node` and `python` are vetoed from the catalog here |
 | Nerd Font | **Omarchy** (`ttf-jetbrains-mono-nerd-basic`) | The stack's download step guards on `fc-list`, which that package already satisfies, so it self-skips. It did not, until a real install on this box showed it downloading ~30 MB anyway — see below |
 | `~/.zshrc`, `~/.wezterm.lua`, `doc`/`ws`/`wso`/`tstack` | **stack** | The terminal is the stack's half of the machine |
+| `~/.bashrc` | **Omarchy**, plus one stack block when `stackShell = bash` | The block only sources `~/.config/terminal-stack/bashrc`; see below |
 
 ## The tmux trap, and what the stack does about it
 
@@ -81,6 +82,54 @@ keeps the baked one.
 `.chezmoiignore` gates the two paths against each other on `distroId`, so
 exactly one is ever written. Both bodies come from `.chezmoitemplates/tmux-core`
 and `tmux-theme`, so they cannot drift.
+
+## Which shell the stack's commands live in (`stackShell`)
+
+The install wizard asks this **on Omarchy only**, and recommends **bash**:
+
+| `stackShell` | What you get |
+|---|---|
+| `bash` (wizard default here) | Omarchy's bash stays exactly as it was, plus one marker block in `~/.bashrc` that sources `~/.config/terminal-stack/bashrc`. `tstack`, `ws*`, `wso`, `doc`, `cc*`/`cy*`, `clipcopy` and friends work in the shell Super+Return opens. |
+| `zsh` (chezmoi default) | The stack as it always was: everything in `~/.zshrc`, reached with `zsh -l` or a terminal pointed at zsh. |
+
+```sh
+tstack config shell bash    # or: zsh -- then open a new terminal
+```
+
+Neither value runs `chsh`. The chezmoi default is `zsh` so that an install that
+predates the question never changes shell on `tstack update`; only the wizard,
+which is a moment where someone is choosing, defaults Omarchy to bash.
+
+**The bash commands are shims, not a port.** Each one runs the real `dot_zshrc`
+function in a child `zsh -i`, so there is one implementation and nothing to
+drift. Commands that change directory (`ws`, `wsp`, `wspu`, `wsw`, `wsloc`,
+`wsmb`, `wsmd`, `wsar`, `wsj`, `ws37`, `ws42`, `db`, `dbx`, `y`) get the
+child's final directory back on fd 3, and bash `cd`s there. The cost is one zsh
+start per command, and zsh stays installed as a background dependency.
+
+**The transient prompt works in bash too**, with the same setting and styles
+(`tstack config prompt transient`). It is the one thing in the bash file that is
+not a shim, because a prompt cannot be delegated. Enter records the exact line
+(`bind -x`), then `PS0` moves up over the prompt and reprints `❯ cmd`. History
+can't stand in for that: `HISTCONTROL=ignoreboth` drops repeated and
+space-prefixed commands. What can't be measured reliably keeps the full
+prompt, never a wrong command: a continued (`\`) or multi-line command, a line
+abandoned with Ctrl+C, readline's own isearch, and vi mode.
+
+What stays zsh-only: `zshaddhistory`'s secret filter,
+syntax highlighting, and atuin's Ctrl+R (`atuin init bash` needs bash-preexec
+or ble.sh loaded before Omarchy's starship init, which the stack cannot
+order from a block at the foot of `~/.bashrc`). The prompt itself is the same in
+both: Omarchy's bash already runs starship, and `~/.config/starship.toml` is the
+stack's.
+
+**A name Omarchy's bash already defines is never shadowed**: `c` and `cy` stay
+Omarchy's, exactly as on the zsh side.
+
+**`~/.bashrc` is spliced, never owned.** `modify_dot_bashrc.tmpl` replaces its
+own block in place and keeps every other byte; `stackShell = zsh` removes the
+block and returns the file to exactly what it was. No other target ever gets a
+`~/.bashrc` (`.chezmoiignore`).
 
 ## zsh here
 

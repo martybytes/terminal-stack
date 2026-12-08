@@ -243,14 +243,21 @@ function Invoke-AmClaude {
     }
 
     $edits = Get-AmHookEdits -Agent claude
-    $paths = Get-AmScriptPaths $ver.FullName @('session-start.mjs', 'prompt-submit.mjs',
-                                                 'pre-tool-use.mjs')
+    $mainNames = @('session-start.mjs', 'prompt-submit.mjs', 'pre-tool-use.mjs')
+    $paths = Get-AmScriptPaths $ver.FullName $mainNames
+    # The capture hooks only need worktree attribution; see $script:AmProjectScripts.
+    $wtEdits = @(Get-AmWorktreeEdit)
+    $wtPaths = Get-AmScriptPaths $ver.FullName @($script:AmProjectScripts | Where-Object { $mainNames -notcontains $_ })
     if ($Check) {
-        $missing = Test-AmHookEdits -ScriptPaths $paths -Edits $edits
+        # Test-AmHookEdits returns its array with -NoEnumerate, so @(...) would nest it.
+        $missing = [string[]](Test-AmHookEdits -ScriptPaths $paths -Edits $edits) +
+                   [string[]](Test-AmHookEdits -ScriptPaths $wtPaths -Edits $wtEdits)
         if ($missing.Count -eq 0) { Pass 'Claude hook edits present' }
         else { Fail "Claude hook edits reverted (a plugin upgrade does this): $($missing[0])" }
     } else {
         Invoke-AmHookEdits -ScriptPaths $paths -Edits $edits -Execute:$execute -Undo:$Undo `
+            -OnStep { param($m) Step $m } -OnInfo { param($m) Info $m }
+        Invoke-AmHookEdits -ScriptPaths $wtPaths -Edits $wtEdits -Execute:$execute -Undo:$Undo `
             -OnStep { param($m) Step $m } -OnInfo { param($m) Info $m }
     }
 }
