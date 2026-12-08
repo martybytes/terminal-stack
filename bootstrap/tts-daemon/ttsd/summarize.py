@@ -83,7 +83,13 @@ class Summarizer:
 
         if ev.priority != P2_DONE:
             body = self._template_line(ev, spoken)
-            return _clamp(_assemble(prefix, body), self._max_chars())
+            line = _assemble(prefix, body)
+            # A question is read as its first whole sentence (see _first_sentence), not
+            # clamped: maxChars cut "Where should the tracker live? It's a SOC 2..." off
+            # mid-thought, after the lead-in had used a third of the budget.
+            if ev.priority == P0_INTERACTIVE and ev.override:
+                return " ".join(line.split())
+            return _clamp(line, self._max_chars())
 
         mode = str(self.cfg.get("summarize.mode", "template"))
         summary = ""
@@ -137,7 +143,7 @@ class Summarizer:
         elif state == "question" and "{project}" not in line:
             line = "{project}: " + line
         if ev.priority == P0_INTERACTIVE and ev.override:
-            line = line.rstrip(".") + ". " + _speakable(ev.override)
+            line = line.rstrip(".") + ". " + _first_sentence(_speakable(ev.override))
         return line.replace("{project}", spoken)
 
     # ── self mode ─────────────────────────────────────────────────────────
@@ -284,6 +290,22 @@ def _speakable(text: str) -> str:
     text = re.sub(r"https?://\S+", "a link", text)
     text = re.sub(r"[*_#>|]", " ", text)
     return " ".join(text.split())
+
+
+QUESTION_MAX_WORDS = 30
+
+
+def _first_sentence(text: str, max_words: int = QUESTION_MAX_WORDS) -> str:
+    """The first sentence, whole; past max_words, cut at a word and marked with "…".
+
+    The word cap only stops a sentence-less wall of text from reading for a minute.
+    """
+    text = " ".join(text.split())
+    sentence = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0]
+    words = sentence.split()
+    if len(words) > max_words:
+        return " ".join(words[:max_words]).rstrip(",;:-") + "…"
+    return sentence
 
 
 def _count_word(n: int) -> str:

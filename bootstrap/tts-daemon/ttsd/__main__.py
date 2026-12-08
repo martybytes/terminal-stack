@@ -31,6 +31,7 @@ from . import hotkey, mute
 from .hooks import direct_speak, direct_speak_file, submit_hook, test_payload
 from .pipeline import Dispatcher
 from .playback import Playback
+from .playback import preload as preload_playback
 from .registry import Registry
 from .scheduler import Scheduler, SchedulerConfig
 from .server import App, Listener
@@ -215,6 +216,7 @@ def _build(cfg: Config, version: str) -> App:
         cursor_hold_sec=float(cfg.get("daemon.cursor.holdSec", 3)),
         cursor_cooldown_sec=float(cfg.get("daemon.cursor.cooldownSec", 15)),
     ))
+    preload_playback()
     playback = Playback()
     audio = AudioController(cfg, state_dir() / "duck-snapshot.json", playback)
     synth = Synth(cfg)

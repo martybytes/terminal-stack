@@ -38,6 +38,14 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Fixed
 
+- **Spoken questions are no longer cut off, and the normal voice survives a long uptime (12/08/2026, Windows).**
+  A question was clamped to `maxChars` (120), and the "I have a question for you" lead-in used
+  a third of that, so the voice stopped mid-question. It is now read as its first whole
+  sentence. Separately, a daemon left running for days lost its player: the packaged exe
+  imports it from `%TEMP%\_MEI*` on first use, and temp cleanup had removed it by then, so
+  every line from 12/01 on fell back to the SAPI voice. The player is now imported when the
+  daemon starts.
+
 - **agentmemory no longer piles up stale search-index copies (12/01/2026).** Each index save
   writes a new 2 MB-shard generation and deletes the old one only once the new one is published,
   so a worker killed mid-save by a 2 GB heap OOM stranded a whole generation, and the iii engine
