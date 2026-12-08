@@ -2095,7 +2095,8 @@ function Invoke-TsConfigTts {
     )
     $tts = Get-CcTtsConfig
     switch ($Sub) {
-        'show' { Show-CcTtsConfig; return }
+        # Bare `tstack config tts` shows status, as the bash twin and every sibling verb do.
+        { $_ -in '', 'show' } { Show-CcTtsConfig; return }
         'on'   {
             $ttsExe = Join-Path $env:LOCALAPPDATA 'terminal-stack\tts-daemon\terminal-stack-tts.exe'
             if ((-not (Test-Path -LiteralPath $ttsExe)) `
