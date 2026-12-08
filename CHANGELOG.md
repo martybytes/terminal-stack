@@ -38,6 +38,7 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Fixed
 
+- **A spoken line up to 600 characters is read (12/08/2026).** The `<!-- speak: -->` line at the end of an agent's reply was ignored past 200 characters, and the voice read the reply's first sentence instead, with no warning. The limit is now 600.
 - **Spoken questions are no longer cut off, and the normal voice survives a long uptime (12/08/2026, Windows).**
   A question was clamped to `maxChars` (120), and the "I have a question for you" lead-in used
   a third of that, so the voice stopped mid-question. It is now read as its first whole
