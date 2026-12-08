@@ -40,7 +40,7 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Fixed
 
-- **`tstack config tts` with nothing after it works again in PowerShell (12/08/2026, Windows).** PowerShell 7.6 passes missing extra arguments as null, so `tstack config tts` and `tstack config tts test` died with "Cannot index into a null array".
+- **`tstack config tts` with nothing after it works again in PowerShell (12/08/2026, Windows).** PowerShell 7.6 passes missing extra arguments as null, so `tstack config tts` and `tstack config tts test` died with "Cannot index into a null array". Bare `tstack config tts` now shows the status, as it does in bash.
 - **A spoken line up to 600 characters is read (12/08/2026).** The `<!-- speak: -->` line at the end of an agent's reply was ignored past 200 characters, and the voice read the reply's first sentence instead, with no warning. The limit is now 600.
 - **Spoken questions are no longer cut off, and the normal voice survives a long uptime (12/08/2026, Windows).**
   A question was clamped to `maxChars` (120), and the "I have a question for you" lead-in used
