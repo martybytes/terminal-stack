@@ -989,9 +989,19 @@ _ts_desktop_migrate_legacy() {
     mkdir -p "$new"
     mv -f "$legacy/$id.AppImage" "$new/$id.AppImage" || return 0
     entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$id.desktop"
+    # Match the stable SUFFIX, not the whole old path: the same directory can
+    # be spelled differently (a symlinked $HOME, a changed XDG_DATA_HOME), and a
+    # missed Exec line is a launcher pointing at nothing. Rewritten in bash, not
+    # sed: the new path goes into the line verbatim, never as a sed replacement.
     if [ -f "$entry" ]; then
-        sed "s|^Exec=\"$legacy/$id.AppImage\"|Exec=\"$new/$id.AppImage\"|" "$entry" > "$entry.tmp" \
-            && mv -f "$entry.tmp" "$entry"
+        local line
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+                Exec=*terminal-stack/apps/"$id".AppImage*)
+                    printf 'Exec="%s" %%U\n' "$new/$id.AppImage" ;;
+                *) printf '%s\n' "$line" ;;
+            esac
+        done < "$entry" > "$entry.tmp" && mv -f "$entry.tmp" "$entry"
     fi
     rmdir "$legacy" 2>/dev/null || true
     echo "==> $id: moved its AppImage out of the runtime clone to $new"

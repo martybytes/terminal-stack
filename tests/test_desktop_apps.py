@@ -279,7 +279,9 @@ def test_a_legacy_appimage_in_the_clone_is_moved_out_and_its_launcher_repointed(
     assert not legacy.exists()
     assert (share / "terminal-stack").is_dir(), "the clone itself is never touched"
     entry = (share / "applications/orca.desktop").read_text()
-    assert f'Exec="{new.as_posix()}" %U' in entry
+    # as_posix on both sides: on Windows HOME is backslashed and the script appends with "/".
+    assert f'Exec="{new.as_posix()}" %U' in entry.replace("\\", "/")
+    assert "terminal-stack/apps/" not in entry.replace("\\", "/")
     # Present after the move: nothing was downloaded.
     assert "leaving it alone" in got.stdout
     assert (tmp_path / "calls.log").read_text() == ""
