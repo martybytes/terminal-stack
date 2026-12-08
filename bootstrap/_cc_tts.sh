@@ -672,10 +672,25 @@ ts_cc_tts_list_voices() {
         echo "  start it with: tstack services up kokoro" >&2
         return 1; }
     if [ -n "$want" ]; then
-        printf '%s' "$body" | grep -qF "\"$want\"" || {
-            echo "no voice named '$want' on $url" >&2; return 1; }
-        echo "==> $want"
-        ts_cc_tts_say_sample_kokoro "$url" "$want"
+        local names v exe
+        if [ "$want" = english ]; then
+            names="$(ts_cc_tts_kokoro_english "$body")"
+        else
+            printf '%s' "$body" | grep -qF "\"$want\"" || {
+                echo "no voice named '$want' on $url" >&2; return 1; }
+            names="$want"
+        fi
+        # On WSL the Windows exe plays them, in turn and through the Windows audio
+        # stack: WSL rarely has a player, and the daemon's /v1/speak would overlap them.
+        exe="$(ts_cc_tts_exe_path 2>/dev/null || true)"
+        if [ -n "$exe" ] && [ -f "$exe" ]; then
+            "$exe" voices "$(printf '%s' "$names" | paste -sd, -)"
+            return
+        fi
+        for v in $names; do
+            echo "==> $v"
+            ts_cc_tts_say_sample_kokoro "$url" "$v" || return 1
+        done
         return 0
     fi
     echo "kokoro voices at $url. First letter is the language (a=American,"
@@ -683,7 +698,17 @@ ts_cc_tts_list_voices() {
     printf '%s' "$body" | tr ',' '\n' | sed -n 's/.*"\([a-z][a-z]_[a-z0-9]*\)".*/  \1/p' | sort -u
     echo
     echo "Hear one:  tstack config tts voices <name>"
+    echo "Hear all English ones: tstack config tts voices english"
     echo "Choose it: tstack config tts voice <name>"
+    echo "Pool every English one: tstack config tts voice-pool english"
+}
+
+# Kokoro's English voices from a /v1/audio/voices body, one per line: American (a) and
+# British (b), female or male, without the previous model's `_v0` takes. Same rule as
+# ttsd/voices.py ENGLISH; the list itself always comes from the engine.
+ts_cc_tts_kokoro_english() {
+    printf '%s' "$1" | tr ',' '\n' | sed -n 's/.*"\([ab][fm]_[a-z0-9]*\)".*/\1/p' \
+        | grep -v '_v0' | sort -u
 }
 
 # ── Which engine, on this particular Mac ───────────────────────────────────────
@@ -1099,7 +1124,20 @@ ts_config_tts() {
             if [ -z "$arg" ] || [ "$arg" = show ]; then
                 echo "voice pool: $(ts_cc_tts_get ccTtsVoicePool)"
             else
-                ts_cc_tts_set ccTtsVoicePool "$arg"
+                local pool="$arg"
+                if [ "$arg" = english ]; then
+                    # Every English voice the engine has right now, never a list
+                    # checked into the repo (see ts_cc_tts_list_voices).
+                    local kurl kbody
+                    kurl="$(ts_cc_tts_get ccTtsKokoroUrl)"
+                    kbody="$(curl -fsS --max-time 5 "${kurl%/}/v1/audio/voices$(ts_cc_tts_kokoro_model_query)" 2>/dev/null || true)"
+                    pool="$(ts_cc_tts_kokoro_english "$kbody" | paste -sd, -)"
+                    [ -n "$pool" ] || {
+                        echo "kokoro is not answering at $kurl; start it with: tstack services up kokoro" >&2
+                        return 1; }
+                    echo "voice pool: $pool"
+                fi
+                ts_cc_tts_set ccTtsVoicePool "$pool"
                 ts_cc_tts_finish
                 finish
             fi
@@ -1209,7 +1247,7 @@ tstack config tts — agent local TTS (Kokoro / Chatterbox / edge-tts)
   summarizer template|self|haiku|ollama   (self also installs the CLAUDE.md block)
   haiku-model <model> | ollama <url> [<model>]
   music duck|smart|pause|off | duck-level <0-100>
-  voices [<name>] | voice-say <name|system> | voice-pool show|<v1,v2,...> | port <n>
+  voices [<name>|english] | voice-say <name|system> | voice-pool show|english|<v1,v2,...> | port <n>
   voice-by-project on|off | voice-for [<project> <voice|auto>]   (a Kokoro voice per project)
   history [<n>] | history --dupes [<sec>]  (what was said, and what was suppressed)
   (to go quiet right now use ccmute — instant, no apply; tray icon and hotkey share it)
