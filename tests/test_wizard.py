@@ -1275,3 +1275,40 @@ def test_the_shell_answer_is_emitted(tmp_path):
     names = dict(emit.SHELL_NAMES)
     assert names["TS_WIZ_SHELL"] == "shell"
     assert dict(emit.JSON_NAMES)["StackShell"] == "shell"
+
+
+class _TickSpy:
+    """Records what a tick question pre-ticks and answers with exactly that."""
+
+    def __init__(self) -> None:
+        self.preticked: list[str] = []
+
+    def tick(self, title, options, preticked, intro="", exclusive=(), presets=None):
+        self.preticked = list(preticked)
+        return list(preticked)
+
+
+@pytest.mark.parametrize(
+    ("arch", "installed", "default"),
+    [
+        (False, "none", ["wezterm-nightly"]),
+        # Arch packages only stable; nightly is an AUR source build.
+        (True, "none", ["wezterm-stable"]),
+        (True, "stable", ["wezterm-stable"]),
+        # extra/wezterm conflicts with wezterm-git: never default onto it.
+        (True, "nightly", ["wezterm-nightly"]),
+    ],
+)
+def test_the_terminal_default_follows_arch_and_an_installed_wezterm_git(
+    monkeypatch, arch, installed, default
+):
+    from tstack.commands import wezterm as wez
+
+    monkeypatch.delenv("TS_TERMINALS", raising=False)
+    monkeypatch.delenv("TS_WEZTERM", raising=False)
+    monkeypatch.setattr(flow.plat, "is_arch", lambda: arch)
+    monkeypatch.setattr(flow.plat, "kind", lambda: flow.plat.LINUX)
+    monkeypatch.setattr(wez, "channel", lambda: installed)
+    spy = _TickSpy()
+    assert flow._terminals(spy) == default  # type: ignore[arg-type]
+    assert spy.preticked == default
