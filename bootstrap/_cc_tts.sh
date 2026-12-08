@@ -50,6 +50,8 @@ ts_cc_tts_default() {
         ccTtsMusicMode)            echo duck ;;
         ccTtsDuckPercent)          echo 30 ;;
         ccTtsVoicePool)            echo am_adam,am_michael,af_heart,bm_george ;;
+        ccTtsVoiceByProject)       echo off ;;
+        ccTtsProjectVoices)        echo "" ;;
         *) return 1 ;;
     esac
 }
@@ -67,7 +69,8 @@ ts_cc_tts_keys() {
         ccTtsTemplateWaiting ccTtsTemplateError ccTtsTemplateQuestion ccTtsTemplatePermission \
         ccTtsMaxChars ccTtsDebounceSec ccTtsPlayer \
         ccTtsDaemon ccTtsDaemonPort ccTtsSummarizer ccTtsHaikuModel \
-        ccTtsOllamaUrl ccTtsOllamaModel ccTtsMusicMode ccTtsDuckPercent ccTtsVoicePool
+        ccTtsOllamaUrl ccTtsOllamaModel ccTtsMusicMode ccTtsDuckPercent ccTtsVoicePool \
+        ccTtsVoiceByProject ccTtsProjectVoices
 }
 
 # Read one TTS scalar from chezmoi [data], else default.
@@ -291,7 +294,9 @@ ts_cc_tts_json_for_mirror() {
       "mode": "$(ts_cc_tts_get ccTtsMusicMode)",
       "duckPercent": $(ts_cc_tts_get ccTtsDuckPercent)
     },
-    "voicePool": [$vpjson]
+    "voicePool": [$vpjson],
+    "voiceByProject": $([ "$(ts_cc_tts_get ccTtsVoiceByProject)" = on ] && echo true || echo false),
+    "projectVoices": "$(ts_cc_tts_get ccTtsProjectVoices)"
   }
 EOF
 }
@@ -1099,6 +1104,56 @@ ts_config_tts() {
                 finish
             fi
             ;;
+        voice-by-project)
+            # One Kokoro voice per project, picked from the pool by a stable hash of the
+            # project name. Pins (`voice-for`) win over it.
+            case "$arg" in
+                ''|show) echo "voice per project: $(ts_cc_tts_get ccTtsVoiceByProject)" ;;
+                on|off)
+                    ts_cc_tts_set ccTtsVoiceByProject "$arg"
+                    ts_cc_tts_finish
+                    echo "Restart the daemon to use it: tstack config tts daemon restart"
+                    finish
+                    ;;
+                *) echo "usage: tstack config tts voice-by-project on|off" >&2; return 2 ;;
+            esac
+            ;;
+        voice-for)
+            # Pin a Kokoro voice to a project: `voice-for <project> <voice>`, or
+            # `voice-for <project> auto` to drop the pin. Stored as `name=voice,...`, a
+            # scalar, so it lives in chezmoi [data] like every other setting.
+            local pins
+            pins="$(ts_cc_tts_get ccTtsProjectVoices)"
+            if [ -z "$arg" ]; then
+                echo "voice per project: $(ts_cc_tts_get ccTtsVoiceByProject)"
+                if [ -n "$pins" ]; then
+                    printf '%s\n' "$pins" | tr ',' '\n' | sed 's/=/  /; s/^/  /'
+                else
+                    echo "  no pinned voices"
+                fi
+            else
+                if [ -z "$arg2" ]; then
+                    echo "usage: tstack config tts voice-for <project> <voice|auto>" >&2; return 2
+                fi
+                case "$arg$arg2" in *[,=[:space:]]*)
+                    echo "tstack config tts voice-for: a project or voice cannot hold a comma, '=' or a space" >&2
+                    return 2 ;;
+                esac
+                local lower kept="" item
+                lower="$(printf '%s' "$arg" | tr '[:upper:]' '[:lower:]')"
+                IFS=',' read -ra _pins <<< "$pins"
+                for item in "${_pins[@]}"; do
+                    [ -n "$item" ] || continue
+                    [ "$(printf '%s' "${item%%=*}" | tr '[:upper:]' '[:lower:]')" = "$lower" ] && continue
+                    kept="${kept}${kept:+,}${item}"
+                done
+                [ "$arg2" = auto ] || kept="${kept}${kept:+,}${arg}=${arg2}"
+                ts_cc_tts_set ccTtsProjectVoices "$kept"
+                ts_cc_tts_finish
+                echo "Restart the daemon to use it: tstack config tts daemon restart"
+                finish
+            fi
+            ;;
         port)
             case "$arg" in ''|*[!0-9]*) echo "usage: tstack config tts port <n>" >&2; return 2 ;; esac
             ts_cc_tts_set ccTtsDaemonPort "$arg"
@@ -1155,6 +1210,7 @@ tstack config tts — agent local TTS (Kokoro / Chatterbox / edge-tts)
   haiku-model <model> | ollama <url> [<model>]
   music duck|smart|pause|off | duck-level <0-100>
   voices [<name>] | voice-say <name|system> | voice-pool show|<v1,v2,...> | port <n>
+  voice-by-project on|off | voice-for [<project> <voice|auto>]   (a Kokoro voice per project)
   history [<n>] | history --dupes [<sec>]  (what was said, and what was suppressed)
   (to go quiet right now use ccmute — instant, no apply; tray icon and hotkey share it)
 EOF

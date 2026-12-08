@@ -6,6 +6,7 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Added
 
+- **A Kokoro voice per project (12/08/2026).** `tstack config tts voice-by-project on` gives each project its own voice from the pool, the same one every time, and `tstack config tts voice-for <project> <voice>` pins one. Both are off by default and need a daemon restart. `doc common/tts`.
 - **Ubuntu shares the Windows ssh-agent, and `tstack ssh doctor [--fix]` (11/17/2026, Windows + WSL).**
   With `sshAgentBridge` on (the default), `tstack ssh setup` installs npiperelay and socat and
   starts a systemd user unit, `wsl-ssh-agent-bridge`, that relays the Windows agent to

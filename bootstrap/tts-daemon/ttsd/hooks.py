@@ -17,7 +17,7 @@ from .config import Config, daemon_root, state_dir
 from .events import EventError, parse_event
 from .playback import Playback
 from .process import popen_hidden
-from .registry import Registry
+from .registry import Registry, parse_project_voices
 from .summarize import Summarizer
 from .synth import Synth
 
@@ -376,6 +376,8 @@ def direct_speak(payload: dict) -> int:
     registry = Registry(
         voice_pool=list(cfg.get("voices.pool", []) or []),
         per_session_voice=bool(cfg.get("voices.perSession", False)),
+        project_voices=parse_project_voices(cfg.get("voices.projects", "")),
+        by_project=bool(cfg.get("voices.byProject", False)),
         ttl_min=float(cfg.get("daemon.sessionTtlMin", 240)),
         persist_path=daemon_root() / "state" / "sessions.json",
     )
