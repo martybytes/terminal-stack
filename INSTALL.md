@@ -171,7 +171,7 @@ cd $env:LOCALAPPDATA\terminal-stack\stack
 ```
 
 It runs the wizard (leader key / theme / terminal emulator / mux / apps / TTS + optional tray daemon / workspace — see **Install wizard** above; set `$env:TS_PROFILE`/`TS_DEVELOPMENT`/`TS_STARSHIP_PRESET`/`TS_LEADER`/`TS_THEME`/`TS_TERMINALS`/`TS_WEZ_MUX`/`TS_WEZ_RESTORE`/`TS_APPS`/`TS_CC_TTS`/`TS_CC_TTS_DAEMON`/`TS_SERVICES` to skip prompts), shows the review, and only then installs:
-- **Always:** JetBrainsMono Nerd Font (`DEVCOM.JetBrainsMonoNerdFont`), Starship (`Starship.Starship`), chezmoi (`twpayne.chezmoi`)
+- **Always:** JetBrainsMono Nerd Font (upstream's latest release, installed per user, no admin), Starship (`Starship.Starship`), chezmoi (`twpayne.chezmoi`)
 - **WezTerm, if you ticked it:** `wez.wezterm.nightly` or `wez.wezterm`, whichever channel you picked. Switching channel uninstalls the other package first — they install to the same place — and reinstalls it if the new channel fails. A failed winget nightly (usually a stale manifest hash) falls back to upstream's GitHub installer. Ghostty is not offered on Windows — this stack configures it on macOS only
 - **Selected apps** (recommended set by default): eza, fzf, bat, delta, ripgrep, zoxide, glow, micro, neovim, gh, ghq, lazygit, prettymark; optionally `zed` (one winget install)
 
@@ -361,7 +361,10 @@ Will land via `chezmoi apply` in step "Apply chezmoi" at the bottom of this manu
 ### Phase 3 — JetBrainsMono Nerd Font
 
 ```powershell
-winget install --id DEVCOM.JetBrainsMonoNerdFont --exact --silent
+# Windows: upstream's latest release, per user. Not winget: DEVCOM.JetBrainsMonoNerdFont
+# was stuck at 3.3.0, and newer icons render as boxes. If you have it, remove it
+# first from an elevated prompt: winget uninstall --id DEVCOM.JetBrainsMonoNerdFont --exact
+. .\bootstrap\_config.ps1; Install-TsNerdFont
 ```
 
 ```sh

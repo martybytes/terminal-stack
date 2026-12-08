@@ -1628,6 +1628,70 @@ function Install-TsDesktopApp([string]$id) {
     }
 }
 
+# The machine-wide JetBrainsMono Nerd Font from the winget package
+# DEVCOM.JetBrainsMonoNerdFont. That package has been stuck at 3.3.0, and
+# DirectWrite resolves the C:\Windows\Fonts copy of a family before a per-user
+# copy of the same name, so while it is installed no newer per-user font wins.
+function Test-TsLegacyNerdFont {
+    Test-Path -LiteralPath (Join-Path $env:WINDIR 'Fonts\JetBrainsMonoNerdFont-Regular.ttf')
+}
+
+# JetBrainsMono Nerd Font from upstream's latest release, installed per user:
+# no admin, and the same source the POSIX bootstraps use
+# (bootstrap/_common-posix.sh). winget's DEVCOM.JetBrainsMonoNerdFont lagged
+# upstream, so icons newer than 3.3.0 (eza's YAML icon, U+E8EB) rendered as
+# boxes. -SkipDownload only registers TTFs already in the per-user font folder.
+# docs/decisions.md § "Why the Windows Nerd Font no longer comes from winget".
+function Install-TsNerdFont {
+    param([switch]$SkipDownload)
+    $fontDir = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+    $regPath = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
+    New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
+    if (-not (Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }
+
+    if (-not $SkipDownload) {
+        $url = 'https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip'
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ("ts-nerdfont-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+        try {
+            Write-Host '==> JetBrainsMono Nerd Font: downloading the latest release'
+            $zip = Join-Path $tmp 'JetBrainsMono.zip'
+            Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+            Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $tmp 'x') -Force
+            foreach ($f in Get-ChildItem (Join-Path $tmp 'x') -Filter 'JetBrainsMonoNerdFont*.ttf') {
+                # A font in use is locked; keep the old file rather than fail.
+                try { Copy-Item -LiteralPath $f.FullName -Destination $fontDir -Force }
+                catch { Write-Warning "font in use, kept the existing $($f.Name)" }
+            }
+        } catch {
+            Write-Warning "JetBrainsMono Nerd Font download failed: $($_.Exception.Message)"
+            if (Get-Variable -Name TsFailedPackages -Scope Script -ErrorAction SilentlyContinue) {
+                $script:TsFailedPackages += [pscustomobject]@{
+                    Id = 'JetBrainsMono Nerd Font'; Reason = 'download failed'; Because = 'required' }
+            }
+            return
+        } finally {
+            Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    # Registration is what makes a per-user font visible. The value name is
+    # display-only; the file stem keeps it unique and stable across releases.
+    $n = 0
+    foreach ($f in Get-ChildItem $fontDir -Filter 'JetBrainsMonoNerdFont*.ttf') {
+        $name = "$($f.BaseName) (TrueType)"
+        Set-ItemProperty -Path $regPath -Name $name -Value $f.FullName
+        $n++
+    }
+    Write-Host "==> JetBrainsMono Nerd Font: $n per-user faces registered"
+
+    if (Test-TsLegacyNerdFont) {
+        Write-Warning ('The machine-wide JetBrainsMono Nerd Font (winget DEVCOM.JetBrainsMonoNerdFont, 3.3.0) ' +
+            'shadows the per-user copy, so newer icons stay boxes. Remove it from an elevated shell: ' +
+            'winget uninstall --id DEVCOM.JetBrainsMonoNerdFont --exact')
+    }
+}
+
 function Install-TsHerdr {
     $existing = Get-Command herdr -CommandType Application -ErrorAction SilentlyContinue
     if ($existing) { Write-Host "==> herdr: already installed ($($existing.Source))"; return }

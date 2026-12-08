@@ -715,6 +715,53 @@ def test_the_winget_symlink_check_runs_in_collect():
     assert "check_winget_symlinks(report)" in inspect.getsource(doctor.collect)
 
 
+# ------------------------------------------------------------------ nerd font
+
+
+def test_the_nerd_font_check_fails_while_the_old_machine_wide_font_is_installed(
+    monkeypatch, tmp_path
+):
+    """The winget copy was 3.3.0 and DirectWrite prefers it over a newer per-user
+    copy, so newer icons (eza's YAML icon, U+E8EB) render as boxes. The hint has
+    to be the elevated uninstall itself."""
+    as_platform(monkeypatch, plat.WINDOWS)
+    (tmp_path / "Fonts").mkdir()
+    (tmp_path / "Fonts" / "JetBrainsMonoNerdFont-Regular.ttf").write_bytes(b"")
+    monkeypatch.setenv("WINDIR", str(tmp_path))
+    report = Report()
+    doctor.check_nerd_font(report)
+    assert [r.check for r in report.results] == ["nerd-font"]
+    assert report.issues == 1
+    assert "winget uninstall --id DEVCOM.JetBrainsMonoNerdFont" in report.results[0].render()
+
+
+def test_the_nerd_font_check_is_silent_without_the_old_font(monkeypatch, tmp_path):
+    as_platform(monkeypatch, plat.WINDOWS)
+    monkeypatch.setenv("WINDIR", str(tmp_path))
+    report = Report()
+    doctor.check_nerd_font(report)
+    assert report.results == []
+
+
+def test_the_nerd_font_check_runs_in_collect():
+    import inspect
+
+    assert "check_nerd_font(report)" in inspect.getsource(doctor.collect)
+
+
+def test_the_windows_bootstrap_no_longer_installs_the_winget_nerd_font():
+    """DEVCOM.JetBrainsMonoNerdFont was stuck at 3.3.0 and shadows the per-user
+    font Install-TsNerdFont puts in place. Installing it again brings the boxes
+    back."""
+    root = Path(__file__).resolve().parents[1]
+    boot = (root / "bootstrap" / "windows-bootstrap.ps1").read_text(encoding="utf-8")
+    assert "'DEVCOM.JetBrainsMonoNerdFont'" not in boot
+    assert "Install-TsNerdFont" in boot
+    lib = (root / "bootstrap" / "_config.ps1").read_text(encoding="utf-8")
+    assert "function Install-TsNerdFont" in lib
+    assert "releases/latest/download/JetBrainsMono.zip" in lib
+
+
 # ----------------------------------------------------- agentmemory: one server
 
 
