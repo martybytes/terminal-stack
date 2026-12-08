@@ -114,6 +114,10 @@ DEFAULTS: dict[str, Any] = {
     "voices": {
         "perSession": False,
         "pool": ["am_adam", "am_michael", "af_heart", "bm_george"],
+        # byProject: an unpinned project gets a pool voice by a stable hash of its name.
+        # projects: "name=voice,name=voice" pins; a pinned voice wins over the hash.
+        "byProject": False,
+        "projects": "",
     },
     "quietHours": {
         "enabled": False,

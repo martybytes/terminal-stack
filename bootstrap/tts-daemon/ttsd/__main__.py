@@ -32,7 +32,7 @@ from .hooks import direct_speak, direct_speak_file, submit_hook, test_payload
 from .pipeline import Dispatcher
 from .playback import Playback
 from .playback import preload as preload_playback
-from .registry import Registry
+from .registry import Registry, parse_project_voices
 from .scheduler import Scheduler, SchedulerConfig
 from .server import App, Listener
 from .summarize import Summarizer
@@ -204,6 +204,8 @@ def _build(cfg: Config, version: str) -> App:
     registry = Registry(
         voice_pool=list(cfg.get("voices.pool", []) or []),
         per_session_voice=bool(cfg.get("voices.perSession", False)),
+        project_voices=parse_project_voices(cfg.get("voices.projects", "")),
+        by_project=bool(cfg.get("voices.byProject", False)),
         ttl_min=float(cfg.get("daemon.sessionTtlMin", 240)),
         persist_path=state_dir() / "sessions.json",
     )
@@ -247,12 +249,41 @@ def _simulate(app: App, fixture: Path) -> int:
     return 1
 
 
+def _cli_voices(wanted: str, as_csv: bool) -> int:
+    """`voices` lists Kokoro's English voices; `voices <name|a,b|english|all>` plays
+    them in turn; `voices english --csv` prints the names for a pool."""
+    from . import voices
+
+    cfg = Config()
+    try:
+        if not wanted or as_csv:
+            names = voices.resolve(cfg, wanted or "english")
+            if as_csv:
+                write_stdout(",".join(names) + "\n")
+                return 0
+            write_stdout(f"Kokoro English voices ({len(names)}), at {cfg.get('kokoro.url')}:\n")
+            for name in names:
+                write_stdout(f"  {name:<14} {voices.describe(name)}\n")
+            write_stdout("\nHear one:   tstack config tts voices <name>\n"
+                         "Hear all:   tstack config tts voices english\n"
+                         "Pool them:  tstack config tts voice-pool english\n")
+            return 0
+        return voices.play_samples(cfg, voices.resolve(cfg, wanted),
+                                   out=lambda line: write_stdout(line + "\n"))
+    except ValueError as exc:
+        write_stdout(f"{exc}\n")
+        return 2
+    except OSError as exc:
+        write_stdout(f"Kokoro is not answering ({exc}). Start it: tstack services up kokoro\n")
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ttsd")
     parser.add_argument("command", nargs="?", default="daemon",
                         choices=("daemon", "hook", "test", "simulate",
                                  "restore-volumes", "version", "history", "mute",
-                                 "_direct"))
+                                 "voices", "_direct"))
     parser.add_argument("command_arg", nargs="?")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-tray", action="store_true")
@@ -265,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dupes", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--within", type=float, default=8.0)
+    parser.add_argument("--csv", action="store_true")
     args = parser.parse_args(argv)
 
     if args.command == "version":
@@ -272,6 +304,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "mute":
         return _cli_mute(args.command_arg or "")
+    if args.command == "voices":
+        return _cli_voices(args.command_arg or "", args.csv)
     if args.command == "history":
         # Reads the database directly rather than asking the daemon, because the times you
         # most want this are exactly the times the daemon is not running.

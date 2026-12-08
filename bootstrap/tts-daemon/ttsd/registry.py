@@ -4,10 +4,16 @@ Ordinals disambiguate sessions sharing a project name: the first live
 session in a project is plain "terminal-stack"; a second becomes
 "terminal-stack two". Ordinals are the lowest free slot at creation and
 live sessions are never renumbered; a freed ordinal may be reused later.
+
+Voices, most specific first: a voice pinned to the project (`voices.projects`), then,
+with `voices.byProject` on, a pool voice chosen by a stable hash of the project name,
+then `kokoro.voice`. `voices.perSession` layers on top: the first session of a project
+takes the project's voice and a second live one takes the next free pool voice.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import threading
@@ -27,6 +33,30 @@ def ordinal_word(n: int) -> str:
     return _ORDINAL_WORDS.get(n, str(n))
 
 
+def parse_project_voices(raw: object) -> dict[str, str]:
+    """`name=voice,name=voice` (or an already-parsed dict) to a lowercase-keyed map.
+
+    A string, not a JSON object, because the setting is a chezmoi `[data]` scalar and
+    the bash twin cannot parse JSON. Entries without both halves are ignored.
+    """
+    if isinstance(raw, dict):
+        pairs = [(str(k), str(v)) for k, v in raw.items()]
+    else:
+        pairs = []
+        for item in str(raw or "").split(","):
+            name, sep, voice = item.partition("=")
+            if sep:
+                pairs.append((name, voice))
+    return {n.strip().lower(): v.strip() for n, v in pairs if n.strip() and v.strip()}
+
+
+def stable_index(name: str, n: int) -> int:
+    """Same index for a name in every process. `hash()` is salted per process, and the
+    daemon and the fallback hook must agree on a project's voice."""
+    digest = hashlib.sha1(name.strip().lower().encode("utf-8")).digest()
+    return int.from_bytes(digest[:4], "big") % n
+
+
 @dataclass
 class Session:
     session_key: str
@@ -44,12 +74,16 @@ class Session:
 class Registry:
     def __init__(self, voice_pool: list[str] | None = None,
                  per_session_voice: bool = False,
+                 project_voices: dict[str, str] | None = None,
+                 by_project: bool = False,
                  ttl_min: float = 240,
                  persist_path: Path | None = None) -> None:
         self._lock = threading.Lock()
         self._sessions: dict[str, Session] = {}
         self.voice_pool = list(voice_pool or [])
         self.per_session_voice = per_session_voice
+        self.project_voices = {k.lower(): v for k, v in (project_voices or {}).items() if v}
+        self.by_project = by_project
         self.ttl_sec = ttl_min * 60
         self._persist_path = persist_path
         if persist_path:
@@ -112,10 +146,19 @@ class Registry:
             return f"{sess.project_name} one"
         return sess.project_name
 
+    def project_voice(self, project_name: str) -> str:
+        """The project's own voice, or "" when it has none and the default applies."""
+        pinned = self.project_voices.get(project_name.strip().lower(), "")
+        if pinned:
+            return pinned
+        if self.by_project and self.voice_pool:
+            return self.voice_pool[stable_index(project_name, len(self.voice_pool))]
+        return ""
+
     def voice_for(self, sess: Session, default_voice: str) -> str:
         if self.per_session_voice and sess.voice:
             return sess.voice
-        return default_voice
+        return self.project_voice(sess.project_name) or default_voice
 
     # ── internals (call with lock held) ───────────────────────────────────
 
@@ -128,14 +171,16 @@ class Registry:
         return n
 
     def _pick_voice_locked(self, project_name: str, ordinal: int) -> str:
-        if not self.voice_pool:
+        own = self.project_voice(project_name)
+        candidates = ([own] if own else []) + [v for v in self.voice_pool if v != own]
+        if not candidates:
             return ""
         in_use = {s.voice for s in self._sessions.values()
                   if s.project_name == project_name and s.voice}
-        for voice in self.voice_pool:
+        for voice in candidates:
             if voice not in in_use:
                 return voice
-        return self.voice_pool[(ordinal - 1) % len(self.voice_pool)]
+        return candidates[(ordinal - 1) % len(candidates)]
 
     def _expire_locked(self) -> None:
         cutoff = time.time() - self.ttl_sec

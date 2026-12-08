@@ -87,7 +87,9 @@
   },
   "voices": {
     "perSession": false,
-    "pool": [{{ $vp := index . "ccTtsVoicePool" | default "am_adam,am_michael,af_heart,bm_george" }}{{ $vparts := splitList "," $vp }}{{ range $i, $v := $vparts }}{{ if $i }}, {{ end }}{{ trim $v | quote }}{{ end }}]
+    "pool": [{{ $vp := index . "ccTtsVoicePool" | default "am_adam,am_michael,af_heart,bm_george" }}{{ $vparts := splitList "," $vp }}{{ range $i, $v := $vparts }}{{ if $i }}, {{ end }}{{ trim $v | quote }}{{ end }}],
+    "byProject": {{ if eq (index . "ccTtsVoiceByProject" | default "off") "on" }}true{{ else }}false{{ end }},
+    "projects": {{ index . "ccTtsProjectVoices" | default "" | quote }}
   },
   "quietHours": {
     "enabled": false,

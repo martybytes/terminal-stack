@@ -6,6 +6,8 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Added
 
+- **A Kokoro voice per project (12/08/2026).** `tstack config tts voice-by-project on` gives each project its own voice from the pool, the same one every time, and `tstack config tts voice-for <project> <voice>` pins one. Both are off by default and need a daemon restart. `doc common/tts`.
+- **Hear every Kokoro voice, and pool all the English ones (12/08/2026).** `tstack config tts voices english` plays each American and British voice in turn, saying its name; `voices <name>` plays one. Samples play through the TTS exe, so they never overlap and work from WSL. `tstack config tts voice-pool english` puts all of them (29 today, read from the engine) in the pool `voice-by-project` picks from. In PowerShell `voices` used to set the pool; that is `voice-pool` now, as in bash.
 - **Ubuntu shares the Windows ssh-agent, and `tstack ssh doctor [--fix]` (11/17/2026, Windows + WSL).**
   With `sshAgentBridge` on (the default), `tstack ssh setup` installs npiperelay and socat and
   starts a systemd user unit, `wsl-ssh-agent-bridge`, that relays the Windows agent to
@@ -48,6 +50,7 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
   hint instead of nothing, and the wizard defaults to stable on Arch; Arch's `zeditor` counts as
   `zed`; T3 Code, which no longer ships a Linux AppImage, is a skip rather than a failure; and
   npm, pacman and agent-CLI installer failures now appear in the end-of-run summary.
+- **`tstack config tts` with nothing after it works again in PowerShell (12/08/2026, Windows).** PowerShell 7.6 passes missing extra arguments as null, so `tstack config tts` and `tstack config tts test` died with "Cannot index into a null array". Bare `tstack config tts` now shows the status, as it does in bash.
 - **A spoken line up to 600 characters is read (12/08/2026).** The `<!-- speak: -->` line at the end of an agent's reply was ignored past 200 characters, and the voice read the reply's first sentence instead, with no warning. The limit is now 600.
 - **Spoken questions are no longer cut off, and the normal voice survives a long uptime (12/08/2026, Windows).**
   A question was clamped to `maxChars` (120), and the "I have a question for you" lead-in used

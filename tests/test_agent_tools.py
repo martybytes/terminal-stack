@@ -2971,6 +2971,42 @@ def test_the_voice_pool_moved_out_of_the_way_of_listing():
     assert "ts_cc_tts_list_voices" in arm
 
 
+
+def test_project_voice_commands_exist_in_both_twins():
+    """A voice per project is set from either shell, and both write the same two keys
+    the daemon reads as voices.byProject / voices.projects."""
+    sh = repo_file("bootstrap/_cc_tts.sh").read_text(encoding="utf-8")
+    ps = repo_file("bootstrap/_config.ps1").read_text(encoding="utf-8")
+    for arm in ("        voice-by-project)", "        voice-for)"):
+        assert arm in sh, arm
+    for arm in ("'voice-by-project' {", "'voice-for' {"):
+        assert arm in ps, arm
+    assert "ccTtsVoiceByProject" in sh and "ccTtsProjectVoices" in sh
+    assert "byProject  = [bool]$Tts.voiceByProject" in ps
+    assert "projects   = [string]$Tts.projectVoices" in ps
+    tmpl = repo_file("dot_claude/tts/config.json.tmpl").read_text(encoding="utf-8")
+    assert '"byProject"' in tmpl and '"projects"' in tmpl
+
+
+def test_tstack_config_survives_no_trailing_arguments():
+    """PowerShell 7.6 binds an empty ValueFromRemainingArguments to $null, and
+    `$Rest[0]` on $null throws: `tstack config tts` and `tstack config tts test`
+    both died with "Cannot index into a null array"."""
+    prof = repo_file("windows/Documents/PowerShell/Microsoft.PowerShell_profile.ps1").read_text(
+        encoding="utf-8")
+    fn = prof[prof.index("function Set-TerminalStackConfig") :]
+    assert "if ($null -eq $Rest) { $Rest = @() }" in fn[:1500]
+
+
+def test_voices_play_through_the_exe_and_english_is_a_pool():
+    """Samples play one after another through the exe on Windows and WSL, and
+    `voice-pool english` takes every English voice the engine has."""
+    sh = repo_file("bootstrap/_cc_tts.sh").read_text(encoding="utf-8")
+    ps = repo_file("bootstrap/_config.ps1").read_text(encoding="utf-8")
+    assert '"$exe" voices' in sh and "ts_cc_tts_kokoro_english" in sh
+    assert "& $exe voices" in ps and "'voice-pool' {" in ps
+    assert "voices english --csv" in ps
+
 def test_windows_has_a_synthesis_floor_too():
     """The macOS gap, still open on the platform this stack started on.
 

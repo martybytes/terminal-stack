@@ -1554,7 +1554,7 @@ TS_MIRROR_DATA_KEYS="
     ccTtsOllamaModel ccTtsOllamaUrl ccTtsPlayer ccTtsPrefixClaude ccTtsPrefixClaudeEnabled 
     ccTtsPrefixCodex ccTtsPrefixCodexEnabled ccTtsPrefixCursor ccTtsPrefixCursorEnabled 
     ccTtsSummarizer ccTtsTemplateError ccTtsTemplatePermission ccTtsTemplateQuestion 
-    ccTtsTemplateWaiting ccTtsVoicePool leaderChord tmuxPrefix windowsUsername
+    ccTtsTemplateWaiting ccTtsVoicePool ccTtsVoiceByProject ccTtsProjectVoices leaderChord tmuxPrefix windowsUsername
     weztermMux weztermRestore atuinEnabled starshipPreset headroomEnabled headroomCursorMode
     cavemanEnabled agentmemoryEnabled playwrightEnabled memoryBackend herdrConfig herdrShell stackShell
     promptTransient promptTransientStyle promptNewline

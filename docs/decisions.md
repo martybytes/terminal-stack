@@ -696,6 +696,18 @@ whole and the first prose sentence read instead), so it
 is spoken whole. Text without one, a template or a fallback sentence, still fits
 `maxChars`, but now ends on a whole word.
 
+## Why project voices are a `name=voice` string and a hashed pool
+
+A pinned project voice could have been a JSON object, but every TTS setting is a chezmoi
+`[data]` scalar, the bash twin cannot parse JSON, and the Windows mirror already carries
+comma lists (`ccTtsVoicePool`). So `ccTtsProjectVoices` is `name=voice,name=voice`, parsed
+in one place (`registry.parse_project_voices`).
+
+The automatic choice hashes the project name with `hashlib`, not `hash()`. Python salts
+`hash()` per process, and the daemon and the fallback hook (a fresh process per event)
+must give a project the same voice, as must tomorrow's daemon. Both settings default off:
+a new voice nobody chose is the behaviour this stack avoids.
+
 ## Why `tstack update` rebuilds a stale TTS exe
 
 The sync installed `terminal-stack-tts.exe` only when it was **missing**. A machine

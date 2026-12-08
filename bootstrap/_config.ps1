@@ -1752,6 +1752,8 @@ function Get-CcTtsDefaults {
         }
         music       = [ordered]@{ mode = 'duck'; duckPercent = 30 }
         voicePool   = @('am_adam', 'am_michael', 'af_heart', 'bm_george')
+        voiceByProject = $false
+        projectVoices  = ''
     }
 }
 
@@ -1820,7 +1822,12 @@ function ConvertTo-CcTtsRuntimeJson {
             apps = 'all'
             maxDuckSec = 15
         }
-        voices = [ordered]@{ perSession = $false; pool = @($Tts.voicePool) }
+        voices = [ordered]@{
+            perSession = $false
+            pool       = @($Tts.voicePool)
+            byProject  = [bool]$Tts.voiceByProject
+            projects   = [string]$Tts.projectVoices
+        }
         quietHours = [ordered]@{
             enabled = $false; start = '22:00'; end = '07:00'; allowInteractive = $true
         }
@@ -1833,7 +1840,7 @@ function Get-CcTtsConfig {
     # Fill members added after the config was first stored (pre-daemon upgrades). The probe
     # itself has to be strict-safe: testing for a missing member is the whole point.
     $defaults = Get-CcTtsDefaults
-    foreach ($key in @('daemon', 'summarize', 'music', 'voicePool',
+    foreach ($key in @('daemon', 'summarize', 'music', 'voicePool', 'voiceByProject', 'projectVoices',
                        'prefixCodex', 'prefixCodexEnabled')) {
         if ($null -eq (Get-TsProp $tts $key)) {
             $tts | Add-Member -NotePropertyName $key -NotePropertyValue $defaults[$key] -Force
@@ -2088,7 +2095,8 @@ function Invoke-TsConfigTts {
     )
     $tts = Get-CcTtsConfig
     switch ($Sub) {
-        'show' { Show-CcTtsConfig; return }
+        # Bare `tstack config tts` shows status, as the bash twin and every sibling verb do.
+        { $_ -in '', 'show' } { Show-CcTtsConfig; return }
         'on'   {
             $ttsExe = Join-Path $env:LOCALAPPDATA 'terminal-stack\tts-daemon\terminal-stack-tts.exe'
             if ((-not (Test-Path -LiteralPath $ttsExe)) `
@@ -2227,11 +2235,75 @@ function Invoke-TsConfigTts {
             $tts.music.duckPercent = [int]$Arg
         }
         'voices' {
+            # Twin of the bash arm: `voices` lists Kokoro's English voices and
+            # `voices <name>|english` plays them in turn, through the exe so they never
+            # overlap. Setting the rotation pool moved to `voice-pool`; the old forms
+            # are pointed there rather than silently honoured.
+            if ($Arg -eq 'show') {
+                Write-Host "voice pool: $(@($tts.voicePool) -join ',')"
+                Write-Host "  (that is the daemon rotation pool; it moved to 'tstack config tts voice-pool')"
+                return
+            }
+            if ($Arg -match ',') {
+                Write-Warning "tstack config tts voices: this sets the rotation pool now: tstack config tts voice-pool $Arg"
+                return
+            }
+            $exe = Join-Path $env:LOCALAPPDATA 'terminal-stack\tts-daemon\terminal-stack-tts.exe'
+            if (-not (Test-Path -LiteralPath $exe)) {
+                Write-Warning "terminal-stack-tts.exe not found at $exe (run tstack config tts daemon install)"
+                return
+            }
+            if ($Arg) { & $exe voices $Arg | Out-Host } else { & $exe voices | Out-Host }
+            return
+        }
+        'voice-pool' {
             if (-not $Arg -or $Arg -eq 'show') {
                 Write-Host "voice pool: $(@($tts.voicePool) -join ',')"
                 return
             }
+            if ($Arg -eq 'english') {
+                # Every English voice the engine has right now, never a checked-in list.
+                $exe = Join-Path $env:LOCALAPPDATA 'terminal-stack\tts-daemon\terminal-stack-tts.exe'
+                $csv = if (Test-Path -LiteralPath $exe) { (& $exe voices english --csv | Select-Object -First 1) } else { '' }
+                if ("$csv" -notmatch '^[a-z]{2}_') {
+                    Write-Warning "could not read Kokoro's voices ($csv). Start it: tstack services up kokoro"
+                    return
+                }
+                $Arg = $csv
+                Write-Host "voice pool: $csv"
+            }
             $tts.voicePool = @($Arg -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        }
+        'voice-by-project' {
+            # Twin of the bash arm: a Kokoro voice per project, from the pool by a stable
+            # hash of the project name. Pins (voice-for) win over it.
+            if (-not $Arg -or $Arg -eq 'show') {
+                Write-Host "voice per project: $(if ($tts.voiceByProject) { 'on' } else { 'off' })"
+                return
+            }
+            if ($Arg -notin 'on', 'off') { Write-Warning 'usage: tstack config tts voice-by-project on|off'; return }
+            $tts.voiceByProject = ($Arg -eq 'on')
+            Write-Host 'Restart the daemon to use it: tstack config tts daemon restart'
+        }
+        'voice-for' {
+            # Pin a Kokoro voice to a project, or `auto` to drop the pin. Stored as
+            # name=voice,name=voice so the bash twin and chezmoi [data] can hold it.
+            $pins = @(([string]$tts.projectVoices) -split ',' | Where-Object { $_ -match '=' })
+            if (-not $Arg) {
+                Write-Host "voice per project: $(if ($tts.voiceByProject) { 'on' } else { 'off' })"
+                if ($pins.Count) { $pins | ForEach-Object { Write-Host ('  ' + ($_ -replace '=', '  ')) } }
+                else { Write-Host '  no pinned voices' }
+                return
+            }
+            if (-not $Arg2) { Write-Warning 'usage: tstack config tts voice-for <project> <voice|auto>'; return }
+            if ("$Arg$Arg2" -match '[,=\s]') {
+                Write-Warning "tstack config tts voice-for: a project or voice cannot hold a comma, '=' or a space"
+                return
+            }
+            $kept = @($pins | Where-Object { ($_ -split '=', 2)[0].Trim() -ne $Arg })
+            if ($Arg2 -ne 'auto') { $kept += "$Arg=$Arg2" }
+            $tts.projectVoices = $kept -join ','
+            Write-Host 'Restart the daemon to use it: tstack config tts daemon restart'
         }
         'port' {
             if ($Arg -notmatch '^\d+$') { Write-Warning 'usage: tstack config tts port <n>'; return }
@@ -2271,7 +2343,7 @@ function Invoke-TsConfigTts {
             return
         }
     }
-    if ($Sub -in 'on','off','engine','message','voice','voice-chatter','energy','excitement','url','events','prefix','project','template','reset','daemon','summarizer','haiku-model','ollama','music','duck-level','voices','port') {
+    if ($Sub -in 'on','off','engine','message','voice','voice-chatter','energy','excitement','url','events','prefix','project','template','reset','daemon','summarizer','haiku-model','ollama','music','duck-level','voice-pool','voice-by-project','voice-for','port') {
         & $Apply $tts
         Invoke-CcTtsDaemonConfigReload $tts
     }
