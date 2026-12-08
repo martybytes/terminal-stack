@@ -32,7 +32,7 @@ from .hooks import direct_speak, direct_speak_file, submit_hook, test_payload
 from .pipeline import Dispatcher
 from .playback import Playback
 from .playback import preload as preload_playback
-from .registry import Registry
+from .registry import Registry, parse_project_voices
 from .scheduler import Scheduler, SchedulerConfig
 from .server import App, Listener
 from .summarize import Summarizer
@@ -204,6 +204,8 @@ def _build(cfg: Config, version: str) -> App:
     registry = Registry(
         voice_pool=list(cfg.get("voices.pool", []) or []),
         per_session_voice=bool(cfg.get("voices.perSession", False)),
+        project_voices=parse_project_voices(cfg.get("voices.projects", "")),
+        by_project=bool(cfg.get("voices.byProject", False)),
         ttl_min=float(cfg.get("daemon.sessionTtlMin", 240)),
         persist_path=state_dir() / "sessions.json",
     )

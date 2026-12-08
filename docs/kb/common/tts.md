@@ -38,6 +38,8 @@ save happily on a Mac and do nothing.
 | `tstack config tts voices <name>` | play a sample in that voice |
 | `tstack config tts voice-say <name\|system>` | the macOS system voice |
 | `tstack config tts voice-pool <v1,v2,…>` | the daemon's per-session rotation (Windows) |
+| `tstack config tts voice-by-project on\|off` | each project gets its own pool voice, the same one every time (Kokoro) |
+| `tstack config tts voice-for [<project> <voice\|auto>]` | pin a Kokoro voice to a project, or list the pins |
 | `tstack config tts voice <name>` / `voice-chatter <name>` | per-engine voice |
 | `tstack config tts excitement <0-1>` | speaking rate |
 | `tstack config tts events waiting,error,question,permission` | when it speaks |
