@@ -36,7 +36,9 @@ save happily on a Mac and do nothing.
 | `tstack config tts engine kokoro\|chatterbox\|say\|auto` | which synthesiser to try first (`say` is macOS-only) |
 | `tstack config tts voices` | list what the active engine can produce |
 | `tstack config tts voices <name>` | play a sample in that voice |
+| `tstack config tts voices english` | play every English Kokoro voice in turn, each saying its name |
 | `tstack config tts voice-say <name\|system>` | the macOS system voice |
+| `tstack config tts voice-pool english` | pool every English Kokoro voice (29 today) |
 | `tstack config tts voice-pool <v1,v2,…>` | the daemon's per-session rotation (Windows) |
 | `tstack config tts voice-by-project on\|off` | each project gets its own pool voice, the same one every time (Kokoro) |
 | `tstack config tts voice-for [<project> <voice\|auto>]` | pin a Kokoro voice to a project, or list the pins |
@@ -104,6 +106,34 @@ worse than offering the one you can.
 
 `voices` used to set the daemon's rotation pool. That is `voice-pool` now; the
 old comma-separated form redirects rather than silently doing the wrong thing.
+
+## A voice per project
+
+The daemon can announce each project in its own Kokoro voice, so you know who is talking
+before the name is read. Both settings are read at daemon start:
+
+```sh
+tstack config tts voices english                   # hear every English voice, in turn
+tstack config tts voice-pool english               # let projects draw from all of them
+tstack config tts voice-by-project on              # every project gets a pool voice
+tstack config tts voice-for doc_soc2 af_heart      # pin one; it wins over the pool
+tstack config tts voice-for doc_soc2 auto          # drop the pin
+tstack config tts voice-for                        # list the pins
+tstack config tts daemon restart                   # pick the change up
+```
+
+With `voice-by-project` on, an unpinned project's voice is chosen from `voice-pool` by a
+hash of its name, so it is the same voice every day and on every machine. The pool's
+default has four voices, so projects often share one; `voice-pool english` takes all 29
+English ones (American and British, without the older `v0` takes), read from the engine.
+The project name is the one spoken in the announcement, matched case-insensitively. Only
+Kokoro takes a per-call voice: with Chatterbox, edge-tts or SAPI everything keeps the
+engine's one voice. If per-session rotation is also on, the first session of a project
+uses the project's voice and a second session the next free one.
+
+Samples play through `terminal-stack-tts.exe voices`, one after another, on Windows and
+from WSL alike; the daemon's own speak endpoint returns before the audio ends, so a run
+of samples through it would talk over itself.
 
 ## Three engines on a Mac, and which one fits
 

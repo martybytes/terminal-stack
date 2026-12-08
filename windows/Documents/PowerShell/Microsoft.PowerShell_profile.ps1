@@ -1433,6 +1433,11 @@ function Set-TerminalStackConfig {
         [Parameter(Position = 1)][string]$Value,
         [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
     )
+    # With nothing after the value, $Rest is $null, not an empty array, and `$Rest[0]`
+    # then throws "Cannot index into a null array": `tstack config tts` and
+    # `tstack config tts test` both died on it. Not @($Rest): that is ONE null element,
+    # and the arms that test $Rest.Count would then see an argument nobody typed.
+    if ($null -eq $Rest) { $Rest = @() }
 
     $src = Resolve-TsSourceDir
     if (-not $src) { return }
