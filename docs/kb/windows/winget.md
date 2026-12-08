@@ -5,7 +5,9 @@ Windows' package manager, and how this stack installs its apps. The wizard and
 catalog via winget with the ids in `bootstrap/_config.ps1` — each install runs
 `winget install --id <ID> --exact --silent` and may prompt for admin elevation.
 Prerequisites (Nerd Font, Starship, chezmoi, Git) are always installed and aren't
-in the catalog; tmux/tldr/nvtop/lazydocker are WSL/Linux-only.
+in the catalog. The Nerd Font is the one prerequisite not from winget: it comes from
+upstream's latest release, per user (`Install-TsNerdFont`), because
+`DEVCOM.JetBrainsMonoNerdFont` was stuck at 3.3.0; tmux/tldr/nvtop/lazydocker are WSL/Linux-only.
 
 **WezTerm is a wizard question, not a prerequisite** — tick `wez.wezterm.nightly`
 or `wez.wezterm`, or leave both unticked and keep using Windows Terminal or an

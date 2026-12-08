@@ -296,6 +296,38 @@ def check_winget_symlinks(report: Report) -> None:
     )
 
 
+def legacy_nerd_font() -> Path | None:
+    """The machine-wide JetBrainsMono Nerd Font the old winget package installed."""
+    windir = os.environ.get("WINDIR")
+    if not windir:
+        return None
+    path = Path(windir) / "Fonts" / "JetBrainsMonoNerdFont-Regular.ttf"
+    return path if path.exists() else None
+
+
+def check_nerd_font(report: Report) -> None:
+    """The winget DEVCOM.JetBrainsMonoNerdFont copy shadows the current font.
+
+    That package was stuck at 3.3.0, and DirectWrite resolves a family from
+    C:\\Windows\\Fonts before a per-user copy of the same name, so while it is
+    installed every icon newer than 3.3.0 renders as a box and WezTerm warns
+    "No fonts contain glyphs". FAIL: the fix needs an elevation this process
+    does not have, so the hint is the command itself.
+    """
+    if not plat.is_windows_side():
+        return
+    legacy = legacy_nerd_font()
+    if legacy is None:
+        return
+    report.fail(
+        "nerd-font",
+        f"an old machine-wide JetBrainsMono Nerd Font ({legacy}) hides the current one; "
+        "newer icons render as boxes",
+        "in an ELEVATED prompt: winget uninstall --id DEVCOM.JetBrainsMonoNerdFont --exact, "
+        "then re-run bootstrap/windows-bootstrap.ps1, which installs the current font per user",
+    )
+
+
 def check_config_stores(report: Report) -> None:
     """The two stores must agree, or one silently undoes the other.
 
@@ -1228,6 +1260,7 @@ def collect() -> Report:
     check_shell_integration(report)
     check_tools_on_path(report)
     check_winget_symlinks(report)
+    check_nerd_font(report)
     check_config_stores(report)
     check_memory_backend(report)
     check_prompt(report)

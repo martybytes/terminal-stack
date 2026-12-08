@@ -40,6 +40,7 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
   the press. `tstack doctor`'s taken-leader advice now points at it. `doc windows/keymap`.
 
 ### Fixed
+- **WezTerm's "No fonts contain glyphs for these codepoints" on Windows (12/08/2026).** The Windows bootstrap installed the Nerd Font from winget's `DEVCOM.JetBrainsMonoNerdFont`, stuck at 3.3.0, so newer icons (eza's YAML icon, U+E8EB) rendered as boxes. It now installs upstream's latest release per user, like Linux and macOS, and `tstack doctor` flags the old machine-wide copy, which shadows a newer one until it is uninstalled from an elevated prompt.
 
 - **A fresh Omarchy install finishes (12/08/2026).** The Arch desktop-app route wrote Orca's
   AppImage inside the runtime clone (`~/.local/share/terminal-stack/apps/`), so the clone was dirty

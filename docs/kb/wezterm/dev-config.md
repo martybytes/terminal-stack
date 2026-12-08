@@ -127,7 +127,7 @@ WezTerm loads only `.wezterm.lua` and `require 'pane_nav'` — both are under
 |---|---|
 | **WSL zsh panes** (launch menu → WSL zsh) | `chezmoi apply -v` from WSL — edits live in `dot_zshrc`, `dot_claude`, … |
 | **Leader / theme tokens** in rendered `.tmpl` | Run `tstack config` (or ensure `%LOCALAPPDATA%\terminal-stack\config.json` is current) **before** sync |
-| **WezTerm binary / Nerd Font** | winget — not in the repo |
+| **WezTerm binary / Nerd Font** | winget, and `Install-TsNerdFont` for the font (upstream release); not in the repo |
 | **`profile.local.ps1`**, `~/.doc.local/` | Intentionally never synced |
 
 ### Minimal pwsh-only test loop

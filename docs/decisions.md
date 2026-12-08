@@ -4631,3 +4631,28 @@ is what lets `stackShell = zsh` restore the file byte for byte.
 that predates the question keeps the shell it had through `tstack update`; only
 a wizard run, where someone is choosing, lands on bash.
 
+## Why the Windows Nerd Font no longer comes from winget
+
+The Windows bootstrap used to install JetBrainsMono Nerd Font with winget's
+`DEVCOM.JetBrainsMonoNerdFont`. That package sat at 3.3.0 while upstream moved
+on, and tools ship icons from newer releases: eza's YAML icon is U+E8EB
+(`dev-yaml`), added in 3.4.0. WezTerm then showed a box and a "No fonts contain
+glyphs for these codepoints" toast. Linux and macOS never had the problem, since
+`bootstrap/_common-posix.sh` and the brew cask track upstream's latest release.
+
+`Install-TsNerdFont` (`bootstrap/_config.ps1`) now does the same on Windows:
+download `releases/latest/download/JetBrainsMono.zip`, copy the TTFs to
+`%LOCALAPPDATA%\Microsoft\Windows\Fonts`, and register each under
+`HKCU\...\Fonts`. Per user means no elevation. Two traps decided its shape:
+
+- **The machine-wide copy wins.** DirectWrite resolves a family from
+  `C:\Windows\Fonts` before a per-user copy with the same name, so installing a
+  newer font per user changes nothing while the MSI is present. The bootstrap
+  warns and `tstack doctor` fails (`nerd-font`) with the elevated
+  `winget uninstall` command. We do not elevate on the user's behalf.
+- **Copying the files is not enough.** A per-user font is visible only once it
+  has an HKCU registry entry. One machine had a newer copy on disk for months
+  with no entries, invisible.
+
+Verify with `wezterm ls-fonts --text <char>`, which names the resolved file and
+glyph (`.notdef` means missing).

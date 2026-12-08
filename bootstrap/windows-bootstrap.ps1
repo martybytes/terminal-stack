@@ -165,11 +165,13 @@ foreach ($pair in @(@('SshServer','SshServer'), @('SshTargets','SshTargets'),
 # Required packages (always installed; not part of the picker). Terminal
 # emulators are NOT here — they are a wizard choice, see Read-TsTerminals.
 $requiredPackages = @(
-    'DEVCOM.JetBrainsMonoNerdFont',     # Nerd Font for glyph rendering
     'Starship.Starship',                # Shell prompt
     'twpayne.chezmoi'                   # Dotfile manager (used to apply this repo)
 )
 foreach ($pkg in $requiredPackages) { Install-WingetPackage -Id $pkg -Because 'required' | Out-Null }
+# The Nerd Font comes from upstream's latest release, not winget, whose
+# DEVCOM.JetBrainsMonoNerdFont was stuck at 3.3.0 (Install-TsNerdFont).
+if ($PSCmdlet.ShouldProcess('JetBrainsMono Nerd Font', 'install per user')) { Install-TsNerdFont }
 
 Install-TsTerminals -Selected $wizard.Terminals
 
