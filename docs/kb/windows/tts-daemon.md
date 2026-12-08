@@ -126,14 +126,22 @@ turn with a `<!-- speak: … -->` marker, which is what the Stop hook reads.
 
 ## The dashboard
 
-Tray icon, **Open dashboard**, or `http://127.0.0.1:8890/ui`. Three tabs:
+Tray icon, **Open dashboard**, or `http://127.0.0.1:8890/ui`. Six tabs, `1` to `6` on the
+keyboard (`m` mutes, `Esc` stops all audio, `/` searches):
 
 | Tab | Answers |
 |---|---|
-| Status | is it up, is it muted, which summarizer, how long since the daemon last spoke, and whether the summarizer has been quietly falling back to template |
-| Timeline | what it decided and why, from the history database: `spoken`, `deduped`, `muted`, `suppressed_dnd`, `synth_failed`, with engine and play time |
+| Status | is it up, is it muted, which summarizer, how long since the daemon last spoke, and whether the summarizer has been quietly falling back to template; a 24-hour chart, the live sessions with the voice each speaks in, and a box to say any line on the speakers or preview it in the tab |
+| Voices | every voice Kokoro has, filtered by accent and sex, each with a play button; play them all in turn at any speed and with your own line; add or drop pool voices, or set the pool to all English ones; make one the default |
+| Projects | every project from the last 30 days and why it sounds as it does (pinned, pool or default), with voices that two projects share flagged; pick a voice from the list and it applies to the next line, no restart; **Give every project its own voice** pins a distinct one to each; **Copy as tstack commands** gives the CLI lines that save the same thing everywhere |
+| Timeline | what it decided and why, from the history database: `spoken`, `deduped`, `muted`, `suppressed_dnd`, `synth_failed`, with engine and play time; filter by decision, click a project to filter by it, replay any line |
 | Log | the raw `ttsd.log`, streamed live, coloured by level, with a filter and a pause button |
-| Settings | every setting the daemon reads, plus the API key and a summarizer test |
+| Settings | every setting the daemon reads, searchable, plus the API key and a summarizer test; an override has a **use saved** button that removes it |
+
+Samples on the Voices and Projects tabs play **in the browser tab**, not through the daemon:
+they queue cleanly (the next one is fetched while the current one plays), they never duck
+your music, and a mute does not silence them. **On speakers** and the speaker buttons go through
+the daemon like a real announcement.
 
 Both streams are **newest first** by default, new rows arrive at the top, and each has a
 sort toggle if you would rather read oldest first.
@@ -150,7 +158,7 @@ it came from, and says so when an override is beating the saved value.
 
 Three groups are called out because they are not what they look like:
 
-- **Needs a restart** holds the eleven settings the daemon reads once at startup. A config
+- **Needs a restart** holds the settings the daemon reads once at startup. A config
   reload returns success without applying them, so the page marks them and offers the
   restart rather than pretending.
 - **Shell fallback only** holds four settings the daemon never reads. They are live on the

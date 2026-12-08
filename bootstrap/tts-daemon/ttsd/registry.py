@@ -5,6 +5,9 @@ session in a project is plain "terminal-stack"; a second becomes
 "terminal-stack two". Ordinals are the lowest free slot at creation and
 live sessions are never renumbered; a freed ordinal may be reused later.
 
+The voice settings are live: `reconfigure` applies them to a running daemon (the dashboard
+and `/v1/config/reload` both call it), so no restart is needed to hear a change.
+
 Voices, most specific first: a voice pinned to the project (`voices.projects`), then,
 with `voices.byProject` on, a pool voice chosen by a stable hash of the project name,
 then `kokoro.voice`. `voices.perSession` layers on top: the first session of a project
@@ -154,6 +157,48 @@ class Registry:
         if self.by_project and self.voice_pool:
             return self.voice_pool[stable_index(project_name, len(self.voice_pool))]
         return ""
+
+    def reconfigure(self, voice_pool: list[str], per_session_voice: bool,
+                    project_voices: dict[str, str], by_project: bool) -> bool:
+        """Apply new voice settings to a running registry. True if anything changed.
+
+        The voice keys used to need a daemon restart, which is a poor fit for a page whose
+        point is to try a voice on a project and hear it. Live sessions are re-voiced in
+        ordinal order, so a pin takes effect on that project's very next line.
+        """
+        pins = {k.lower(): v for k, v in (project_voices or {}).items() if v}
+        new = (list(voice_pool or []), bool(per_session_voice), pins, bool(by_project))
+        with self._lock:
+            old = (self.voice_pool, self.per_session_voice, self.project_voices,
+                   self.by_project)
+            if new == old:
+                return False
+            (self.voice_pool, self.per_session_voice, self.project_voices,
+             self.by_project) = new
+            for sess in self._sessions.values():
+                sess.voice = ""
+            for sess in sorted(self._sessions.values(), key=lambda s: s.ordinal):
+                sess.voice = self._pick_voice_locked(sess.project_name, sess.ordinal)
+            self._save_locked()
+        log.info("voices reconfigured: pool=%d byProject=%s perSession=%s pinned=%d",
+                 len(new[0]), new[3], new[1], len(pins))
+        return True
+
+    def reconfigure_from(self, cfg) -> bool:
+        return self.reconfigure(
+            list(cfg.get("voices.pool", []) or []),
+            bool(cfg.get("voices.perSession", False)),
+            parse_project_voices(cfg.get("voices.projects", "")),
+            bool(cfg.get("voices.byProject", False)),
+        )
+
+    def voice_source(self, project_name: str) -> str:
+        """Why a project sounds the way it does: pinned, pool, or default."""
+        if self.project_voices.get(project_name.strip().lower()):
+            return "pinned"
+        if self.by_project and self.voice_pool:
+            return "pool"
+        return "default"
 
     def voice_for(self, sess: Session, default_voice: str) -> str:
         if self.per_session_voice and sess.voice:

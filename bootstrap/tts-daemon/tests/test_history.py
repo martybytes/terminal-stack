@@ -260,3 +260,24 @@ def test_a_different_session_is_never_muted(tmp_path, monkeypatch):
     disp = _dispatcher(_Cfg())
     history.record(history.SPOKEN, event=ev(key="claude:s1"), line="one", daemon=True)
     assert disp._suppress(ev(key="codex:s9")) is False
+
+
+def test_projects_lists_each_project_once_with_counts(tmp_path, monkeypatch):
+    _isolate(tmp_path, monkeypatch)
+    history.record(history.SPOKEN, event=ev(project="alpha"), line="a")
+    history.record(history.SPOKEN, event=ev(project="alpha"), line="b")
+    history.record(history.DEDUPED, event=ev(project="alpha"), line="b")
+    history.record(history.SPOKEN, event=ev(key="claude:s2", project="beta"), line="c")
+    rows = {r["project"]: r for r in history.projects()}
+    assert set(rows) == {"alpha", "beta"}
+    assert rows["alpha"]["spoken"] == 2 and rows["alpha"]["events"] == 3
+
+
+def test_hourly_fills_every_hour_and_counts_this_one(tmp_path, monkeypatch):
+    _isolate(tmp_path, monkeypatch)
+    history.record(history.SPOKEN, event=ev(), line="a")
+    history.record(history.DEDUPED, event=ev(), line="a")
+    hours = history.hourly(6)
+    assert len(hours) == 6
+    assert hours[-1]["spoken"] == 1 and hours[-1]["other"] == 1
+    assert all(h["ts"] < hours[i + 1]["ts"] for i, h in enumerate(hours[:-1]))

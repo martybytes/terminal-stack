@@ -357,6 +357,40 @@ class Config:
         self.reload()
         return True
 
+    def clear_local_many(self, keys: list[str]) -> int:
+        """Drop overrides from local.json so the saved value wins again. Returns how many.
+
+        The dashboard writes overrides; without a way to remove one, a single click in the
+        page would shadow every later `tstack config tts ...` change to that key, forever,
+        with nothing on the command line to say why. Emptied branches are pruned.
+        """
+        path = tts_config_dir() / "local.json"
+        if not keys or not path.is_file():
+            return 0
+        removed = 0
+        with _file_lock(path.with_suffix(".json.lock")):
+            data = self._read_local_preserving(path)
+            for dotted in keys:
+                parts = [part for part in str(dotted).split(".") if part]
+                trail = [data]
+                for part in parts[:-1]:
+                    node = trail[-1].get(part)
+                    if not isinstance(node, dict):
+                        break
+                    trail.append(node)
+                else:
+                    if parts and parts[-1] in trail[-1]:
+                        del trail[-1][parts[-1]]
+                        removed += 1
+                        for depth in range(len(parts) - 1, 0, -1):
+                            if not trail[depth]:
+                                del trail[depth - 1][parts[depth - 1]]
+            if removed and not _write_json_atomic(path, data):
+                return 0
+        if removed:
+            self.reload()
+        return removed
+
     @staticmethod
     def _read_local_preserving(path: Path) -> dict:
         """Existing overrides, or {} after moving an unparseable file aside."""

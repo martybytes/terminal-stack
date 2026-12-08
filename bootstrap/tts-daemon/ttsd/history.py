@@ -264,3 +264,51 @@ def _close(conn: sqlite3.Connection) -> None:
         conn.close()
     except sqlite3.Error:
         pass
+
+
+def projects(within_days: float = 30.0) -> list[dict]:
+    """Every project heard from recently: name, spoken count, last time it spoke.
+
+    The dashboard's project list. History is the only durable record of which projects
+    exist, since live sessions expire after a few idle hours. Empty on any failure.
+    """
+    conn = _connect()
+    if conn is None:
+        return []
+    try:
+        cutoff = time.time() - within_days * 86400
+        rows = conn.execute(
+            "SELECT project, SUM(decision = ?) AS spoken, COUNT(*) AS events,"
+            "       MAX(ts) AS last_ts"
+            "  FROM utterances WHERE ts >= ? AND project <> ''"
+            " GROUP BY project ORDER BY last_ts DESC LIMIT 200",
+            (SPOKEN, cutoff)).fetchall()
+        return [dict(r) for r in rows]
+    except (sqlite3.Error, OSError):
+        return []
+    finally:
+        _close(conn)
+
+
+def hourly(hours: int = 24) -> list[dict]:
+    """Per-hour counts for the last `hours` hours, oldest first, gaps filled with zero."""
+    hours = max(1, min(int(hours), 24 * 14))
+    now = time.time()
+    start = (int(now) // 3600 - hours + 1) * 3600
+    buckets = [{"ts": start + i * 3600, "spoken": 0, "other": 0} for i in range(hours)]
+    conn = _connect()
+    if conn is None:
+        return buckets
+    try:
+        for row in conn.execute(
+                "SELECT CAST((ts - ?) / 3600 AS INTEGER) AS b, decision = ? AS spoke,"
+                "       COUNT(*) AS n FROM utterances WHERE ts >= ? GROUP BY b, spoke",
+                (start, SPOKEN, start)):
+            index = row["b"]
+            if 0 <= index < hours:
+                buckets[index]["spoken" if row["spoke"] else "other"] += row["n"]
+        return buckets
+    except (sqlite3.Error, OSError):
+        return buckets
+    finally:
+        _close(conn)

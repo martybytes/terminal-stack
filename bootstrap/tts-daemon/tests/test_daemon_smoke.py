@@ -218,3 +218,52 @@ def test_the_history_summary_route_answers(daemon):
     status, body = _get(base + "/v1/history/summary")
     assert status == 200
     assert set(json.loads(body)) == {"spoken", "deduped", "dupes", "daemon_silent_for"}
+
+
+# ── voices and projects (the dashboard's Voices and Projects tabs) ───────────
+
+def test_voices_answers_even_with_no_kokoro(daemon):
+    """No engine runs in the test; the route must say so rather than 500."""
+    base, _, _ = daemon
+    status, body = _get(base + "/v1/voices", timeout=10)
+    data = json.loads(body)
+    assert status == 200
+    assert {"voices", "pool", "default", "byProject", "pins", "error"} <= set(data)
+    assert any(v["id"] == data["default"] for v in data["voices"]), "the default is listed"
+
+
+def test_the_sample_route_needs_the_token_and_a_real_voice_id(daemon):
+    base, token, _ = daemon
+    code, _ = _post(base + "/v1/voices/sample", {"voice": "af_heart"})
+    assert code == 401
+    code, body = _post(base + "/v1/voices/sample", {"voice": "../../x"}, token)
+    assert code == 400 and "voice" in body["error"]
+
+
+def test_assigning_a_voice_applies_live_and_clearing_restores(daemon):
+    base, token, home = daemon
+    code, body = _post(base + "/v1/voices/assign",
+                       {"project": "Alpha", "voice": "bf_emma"}, token)
+    assert code == 200
+    assert body["voice"] == "bf_emma" and body["source"] == "pinned"
+
+    _, projects = _get(base + "/v1/projects")
+    row = next(p for p in json.loads(projects)["projects"] if p["name"].lower() == "alpha")
+    assert row["voice"] == "bf_emma", "applied with no restart"
+
+    code, body = _post(base + "/v1/voices/assign", {"project": "alpha", "voice": ""}, token)
+    assert code == 200 and body["source"] != "pinned"
+
+    code, _ = _post(base + "/v1/voices/assign", {"project": "a,b", "voice": "bf_emma"}, token)
+    assert code == 400, "a comma would corrupt the name=voice list"
+
+    code, body = _post(base + "/v1/config/clear", {"keys": ["voices.projects"]}, token)
+    assert code == 200 and body["removed"] == 1
+    local = json.loads((home / ".claude" / "tts" / "local.json").read_text(encoding="utf-8"))
+    assert "projects" not in local.get("voices", {})
+
+
+def test_the_hourly_route_returns_the_hours_asked_for(daemon):
+    base, _, _ = daemon
+    _, body = _get(base + "/v1/history/hourly?hours=5")
+    assert len(json.loads(body)["hours"]) == 5

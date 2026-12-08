@@ -708,6 +708,28 @@ The automatic choice hashes the project name with `hashlib`, not `hash()`. Pytho
 must give a project the same voice, as must tomorrow's daemon. Both settings default off:
 a new voice nobody chose is the behaviour this stack avoids.
 
+## Why dashboard samples play in the browser, and voice settings went live
+
+The dashboard's Voices and Projects tabs are for choosing a voice by ear, which means
+playing many short samples in a row. Through the daemon that cannot work: `/v1/speak`
+answers before the audio ends, so a run of samples talks over itself, and every sample
+would duck the music. So `/v1/voices/sample` returns the audio bytes and the page plays
+them, waiting for each `ended` and fetching the next while the current one plays. The
+route needs the token like every other write, and refuses anything that is not a Kokoro
+voice id before it reaches the engine.
+
+Choosing by ear also means hearing a change at once. The four `voices.*` keys were
+captured when the registry was built, so each one needed a daemon restart. The registry
+now has `reconfigure`, called after a dashboard write and on every `/v1/config/reload`, so
+`tstack config tts voice-for` from either shell applies too. Live sessions are re-voiced
+in ordinal order, which matters with `perSession` on: there the voice is stored on the
+session, and a pin that skipped it would change nothing audible.
+
+Pins made in the page land in `local.json` like every dashboard write, and an override
+there hides pins saved with `voice-for`. The page says so when it happens and offers both
+ways out: drop the override (`/v1/config/clear`, which every overridden setting now has as
+**use saved**) or copy the equivalent `tstack config tts` lines to save it everywhere.
+
 ## Why `tstack update` rebuilds a stale TTS exe
 
 The sync installed `terminal-stack-tts.exe` only when it was **missing**. A machine

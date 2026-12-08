@@ -110,7 +110,9 @@ old comma-separated form redirects rather than silently doing the wrong thing.
 ## A voice per project
 
 The daemon can announce each project in its own Kokoro voice, so you know who is talking
-before the name is read. Both settings are read at daemon start:
+before the name is read. The dashboard's Voices and Projects tabs
+(`http://127.0.0.1:8890/ui`, `doc windows/tts-daemon`) do all of this with play buttons;
+from the command line:
 
 ```sh
 tstack config tts voices english                   # hear every English voice, in turn
@@ -119,7 +121,6 @@ tstack config tts voice-by-project on              # every project gets a pool v
 tstack config tts voice-for doc_soc2 af_heart      # pin one; it wins over the pool
 tstack config tts voice-for doc_soc2 auto          # drop the pin
 tstack config tts voice-for                        # list the pins
-tstack config tts daemon restart                   # pick the change up
 ```
 
 With `voice-by-project` on, an unpinned project's voice is chosen from `voice-pool` by a

@@ -2283,7 +2283,7 @@ function Invoke-TsConfigTts {
             }
             if ($Arg -notin 'on', 'off') { Write-Warning 'usage: tstack config tts voice-by-project on|off'; return }
             $tts.voiceByProject = ($Arg -eq 'on')
-            Write-Host 'Restart the daemon to use it: tstack config tts daemon restart'
+            Write-Host 'Applied to the running daemon now (an older build needs: tstack config tts daemon restart)'
         }
         'voice-for' {
             # Pin a Kokoro voice to a project, or `auto` to drop the pin. Stored as
@@ -2303,7 +2303,7 @@ function Invoke-TsConfigTts {
             $kept = @($pins | Where-Object { ($_ -split '=', 2)[0].Trim() -ne $Arg })
             if ($Arg2 -ne 'auto') { $kept += "$Arg=$Arg2" }
             $tts.projectVoices = $kept -join ','
-            Write-Host 'Restart the daemon to use it: tstack config tts daemon restart'
+            Write-Host 'Applied to the running daemon now (an older build needs: tstack config tts daemon restart)'
         }
         'port' {
             if ($Arg -notmatch '^\d+$') { Write-Warning 'usage: tstack config tts port <n>'; return }

@@ -37,6 +37,23 @@ def test_the_empty_timeline_does_not_claim_all_is_well():
     assert "history database is unreadable" in PAGE
 
 
-def test_the_three_tabs_are_present():
-    for tab in ("status", "timeline", "log"):
+def test_every_tab_is_present():
+    for tab in ("status", "voices", "projects", "timeline", "log", "settings"):
         assert f'data-tab="{tab}"' in PAGE
+
+
+def test_audition_plays_in_the_page_not_through_the_daemon_queue():
+    """/v1/speak answers before the audio ends, so a run of samples through it would talk
+    over itself. The page fetches audio and waits for each sample's `ended`."""
+    assert "/v1/voices/sample" in PAGE and "onended" in PAGE
+
+
+def test_the_page_has_no_triple_quote_and_parses_as_one_literal():
+    import ast
+
+    from ttsd import webui
+
+    tree = ast.parse(Path(webui.__file__).read_text(encoding="utf-8"))
+    assigns = [n for n in tree.body if isinstance(n, ast.Assign)
+               and getattr(n.targets[0], "id", "") == "PAGE"]
+    assert len(assigns) == 1 and PAGE.rstrip().endswith("</html>")

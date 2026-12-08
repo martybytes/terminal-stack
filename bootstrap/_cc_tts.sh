@@ -1150,7 +1150,7 @@ ts_config_tts() {
                 on|off)
                     ts_cc_tts_set ccTtsVoiceByProject "$arg"
                     ts_cc_tts_finish
-                    echo "Restart the daemon to use it: tstack config tts daemon restart"
+                    echo "Applied to the running daemon now (an older build needs: tstack config tts daemon restart)"
                     finish
                     ;;
                 *) echo "usage: tstack config tts voice-by-project on|off" >&2; return 2 ;;
@@ -1188,7 +1188,7 @@ ts_config_tts() {
                 [ "$arg2" = auto ] || kept="${kept}${kept:+,}${arg}=${arg2}"
                 ts_cc_tts_set ccTtsProjectVoices "$kept"
                 ts_cc_tts_finish
-                echo "Restart the daemon to use it: tstack config tts daemon restart"
+                echo "Applied to the running daemon now (an older build needs: tstack config tts daemon restart)"
                 finish
             fi
             ;;
