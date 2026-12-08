@@ -423,6 +423,13 @@ broken and are now patched:
   a project came back out of search without one. Search's compact projection now carries it.
 - `pre-tool-use.mjs` sent no project with `/enrich`, so that retrieval was recorded against a
   blank project while the other routes were attributed correctly.
+- Every hook named a project after `git rev-parse --show-toplevel`, which in a linked git
+  worktree is the worktree's folder. Claude Code's parallel agents run in
+  `.claude/worktrees/wf_*`, so one session was filed as nine `wf_…` projects. The hooks now
+  also ask for `--git-common-dir`; when it is absolute and ends in `.git`, the project is
+  that checkout's folder name. In a main checkout git prints it relative, and the old
+  top-level rule applies. For Claude Code, the capture hooks (`post-tool-use.mjs` and the
+  rest) carry only this edit, not the full set.
 
 For records already saved untagged, **`migrate-memory-projects.sh`** is a dry run by default.
 It uses AgentMemory's own `infer-memory-projects` step, which derives a project from the
@@ -1265,6 +1272,28 @@ An unchanged repeated stop should produce a skipped summary job and no new provi
   for `AGENTMEMORY_ENGINE_HANG_SECONDS` (default 900, `0` turns it off) straight. Only after `livez`
   has answered once, and never for a short miss: a busy event loop misses `livez` for minutes while
   perfectly healthy.
+- **Orphaned search-index shards are removed before the engine starts.** agentmemory saves the
+  BM25 and vector indexes as 2 MB shards under a new generation id, publishes the new manifest in
+  `mem:index:bm25`, and only then deletes the previous generation. A worker that dies mid-save (a
+  JavaScript heap OOM) leaves its shards behind, nothing ever references or removes them, and the
+  engine loads them all. On 11/30/2026 there were 385 orphaned shard files (738 MB) next to 70 MB of
+  live index. The engine sat at 6.9 GB, and the worker hit its heap limit 11 times that day, each
+  crash stranding another generation. `prune-index-shards.mjs` runs from the entrypoint after the
+  insights compaction and removes shard files no manifest references. It removes nothing unless the
+  manifest decodes and every shard it lists is on disk. The log line `index shard prune:` reports
+  what it did. `AGENTMEMORY_PRUNE_INDEX_SHARDS=false` turns it off. The worker heap
+  (`AGENTMEMORY_NODE_OPTIONS`) now defaults to `--max-old-space-size=8192`; at 2048 it died 11
+  times in one day, and at 4096 it died 3 times on 12/03/2026 and then sat at 3.7 GB in garbage
+  collection, answering nothing. The heap limit is a margin, not the root cause: an
+  `.env` override of `AGENTMEMORY_NODE_OPTIONS` replaces this default, so raise it there too. To check by hand, with the server stopped:
+  `docker run --rm -v ts-agentmemory-data:/data:ro -v "$PWD:/s:ro" node:22-alpine node /s/prune-index-shards.mjs /data/state_store.db --dry-run`.
+- **The engine runs with `MALLOC_ARENA_MAX=2`.** It rewrites whole scopes from 21 threads
+  (`mem:semantic` 32 MB, `mem:insights` 36 MB, graph shards), and glibc's default per-thread arenas
+  fragment under that. On 12/01/2026, with 522 MB on disk, it climbed from 2.2 GB to 5.1 GB in 22
+  minutes and kept going. With two arenas it rose to 3.2 GB and stayed flat. Check with `RssAnon`
+  in the engine's `/proc/<pid>/status` against `du -sh /data/state_store.db`.
+  `AGENTMEMORY_III_OBSERVABILITY=false` turns iii's in-memory traces, metrics and logs off; it made
+  no difference here, so it stays on by default.
 - **`mem:insights` is compacted before the engine starts.** The engine keeps every state scope in
   memory. agentmemory 0.9.29 stored the whole concept cluster (twice) and every matching fact id on
   each insight, about 280 KB apiece, so the scope reached 1.0 GB for 4,824 insights, the engine

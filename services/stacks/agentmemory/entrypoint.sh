@@ -97,6 +97,16 @@ EOF
 # cause of the engine's 27-29 GB OOM kills; that was mem:insights, see the
 # compaction step below. agentmemory's own log lines go straight to stderr
 # and do not depend on logs_console_output.
+#
+# AGENTMEMORY_III_OBSERVABILITY=false turns the engine's in-memory traces,
+# metrics and logs off. Diagnosis on 12/01/2026: with 520 MB of state on disk,
+# the engine's anonymous heap still grew about 120 MB a minute (2.5 GB to
+# 4.3 GB in 15 minutes) after a restart. The memory exporter keeps whatever it
+# collects in process. Default stays on until that is confirmed as the cause.
+if [ "${AGENTMEMORY_III_OBSERVABILITY:-true}" = "false" ]; then
+  sed -i 's/^      enabled: true$/      enabled: false/; s/^      metrics_enabled: true$/      metrics_enabled: false/; s/^      logs_enabled: true$/      logs_enabled: false/' "$III_CONFIG"
+  echo "agentmemory: iii observability disabled (AGENTMEMORY_III_OBSERVABILITY=false)"
+fi
 chown "$RUN_AS" "$III_CONFIG"
 
 if [ ! -s "$HMAC_FILE" ]; then
@@ -132,6 +142,22 @@ if [ "$COMPACT_MIN_BYTES" -gt 0 ] && [ -f "$INSIGHTS_FILE" ]; then
     echo "agentmemory: insights compaction: $(cat /tmp/compact-insights.out)"
   else
     echo "agentmemory: insights compaction failed, starting on the original file: $(cat /tmp/compact-insights.out)" >&2
+  fi
+fi
+
+# Remove search-index shards that no manifest references. agentmemory writes
+# each index save as a new shard generation and deletes the old one only after
+# the new manifest is published, so a worker killed mid-save (a heap OOM)
+# strands a whole generation, and the engine loads every stranded file. On
+# 11/30/2026 that was 738 MB of orphans next to 70 MB of live index, with the
+# engine at 6.9 GB. Like the compaction above, this is only safe before the
+# engine starts. It removes nothing unless the manifest decodes and every shard
+# it lists is on disk. AGENTMEMORY_PRUNE_INDEX_SHARDS=false turns it off.
+if [ "${AGENTMEMORY_PRUNE_INDEX_SHARDS:-true}" != "false" ] && [ -d "$DATA_DIR/state_store.db" ]; then
+  if gosu "$RUN_AS" node /usr/local/lib/agentmemory/prune-index-shards.mjs "$DATA_DIR/state_store.db" > /tmp/prune-index-shards.out 2>&1; then
+    echo "agentmemory: index shard prune: $(cat /tmp/prune-index-shards.out)"
+  else
+    echo "agentmemory: index shard prune failed, starting unchanged: $(cat /tmp/prune-index-shards.out)" >&2
   fi
 fi
 
