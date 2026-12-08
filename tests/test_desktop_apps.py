@@ -306,6 +306,46 @@ def test_a_release_with_no_appimage_is_a_skip_not_a_failure(tmp_path):
 
 
 @pytest.mark.skipif(not BASH, reason="compatible bash is unavailable")
+def test_an_unreachable_github_is_a_failure_not_a_missing_appimage(tmp_path):
+    """Offline or rate-limited is retryable, and orca DOES ship an AppImage:
+    calling it "no AppImage" would be false and drop it from the summary."""
+    bin_dir = _stubs(tmp_path, os_name="Linux", machine="x86_64", pacman=True)
+    (bin_dir / "curl").write_text("#!/bin/sh\nexit 22\n", newline="\n")
+    got = _run(
+        tmp_path,
+        bin_dir,
+        'ts_install_desktop_app orca; printf "failures=[%s]\\n" "$TS_INSTALL_FAILURES"',
+    )
+    assert "has no Linux AppImage" not in got.stdout, got.stdout + got.stderr
+    assert "failures=[orca|could not read the latest stablyai/orca release" in got.stdout
+
+
+@pytest.mark.skipif(not BASH, reason="compatible bash is unavailable")
+def test_migration_never_overwrites_a_newer_image_with_the_clones_copy(tmp_path):
+    bin_dir = _stubs(tmp_path, os_name="Linux", machine="x86_64", pacman=True)
+    share = tmp_path / "home/.local/share"
+    legacy = share / "terminal-stack/apps"
+    legacy.mkdir(parents=True)
+    (legacy / "orca.AppImage").write_text("old")
+    (share / "terminal-stack-apps").mkdir()
+    (share / "terminal-stack-apps/orca.AppImage").write_text("new")
+    got = _run(tmp_path, bin_dir, "_ts_desktop_migrate_legacy orca")
+    assert (share / "terminal-stack-apps/orca.AppImage").read_text() == "new", got.stderr
+    assert not legacy.exists()
+
+
+@pytest.mark.skipif(not BASH, reason="compatible bash is unavailable")
+def test_on_pacman_zed_is_never_the_zfs_event_daemon(tmp_path):
+    """Arch ships Zed as `zeditor`; /usr/bin/zed there is zfs-utils' daemon."""
+    bin_dir = _stubs(tmp_path, os_name="Linux", machine="x86_64", pacman=True)
+    daemon = bin_dir / "zed"
+    daemon.write_text("#!/bin/sh\nexit 0\n", newline="\n")
+    daemon.chmod(0o755)
+    got = _run(tmp_path, bin_dir, "ts_app_bin zed")
+    assert got.stdout.strip() == "zeditor"
+
+
+@pytest.mark.skipif(not BASH, reason="compatible bash is unavailable")
 def test_the_orca_screen_reader_on_path_is_not_the_orca_app(tmp_path):
     bin_dir = _stubs(tmp_path, os_name="Linux", machine="x86_64")
     reader = bin_dir / "orca"

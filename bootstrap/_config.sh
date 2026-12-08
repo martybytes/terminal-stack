@@ -206,9 +206,12 @@ ts_app_bin() {
         # with a symlink the way batcat/fdfind are handled: that name was theirs
         # first and may well be in use.
         gdu)     if command -v gdu-go >/dev/null 2>&1; then echo gdu-go; else echo gdu; fi ;;
-        # Arch's `zed` package installs the editor as `zeditor` (`zed` there is
-        # taken by an unrelated program), so a working install read NOT FOUND.
-        zed)     if command -v zeditor >/dev/null 2>&1; then echo zeditor; else echo zed; fi ;;
+        # Arch's `zed` package installs the editor as `zeditor`, because `zed`
+        # there is the ZFS Event Daemon (zfs-utils' /usr/bin/zed). On pacman
+        # the bare name is never the editor, so it is never asked for: a ZFS box
+        # would otherwise count the daemon as Zed and never install it.
+        zed)     if command -v zeditor >/dev/null 2>&1 || command -v pacman >/dev/null 2>&1
+                 then echo zeditor; else echo zed; fi ;;
         *)       echo "$1" ;;
     esac
 }
@@ -674,8 +677,12 @@ ts_npm_global_install() {
         || { [ ! -e "$prefix/lib/node_modules" ] && [ -w "$prefix" ]; }; }; then
         npm install -g "$pkg"
     else
-        mkdir -p "$HOME/.local"
+        mkdir -p "$HOME/.local/bin"
         echo "    npm's global prefix ($prefix) is not writable; installing into ~/.local"
+        # The bins land in ~/.local/bin, which a fresh login may not have on
+        # PATH yet (plain Arch): without this the report says NOT FOUND and
+        # every re-run installs it again. Same line as _common-debian.sh.
+        case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH" ;; esac
         npm install -g --prefix "$HOME/.local" "$pkg"
     fi
 }
@@ -719,7 +726,7 @@ ts_install_ai_cli() {
             if [ "${major:-0}" -ge "$want" ] 2>/dev/null && command -v npm >/dev/null 2>&1; then
                 echo "==> $id: installing $pkg via npm"
                 ts_npm_global_install "$pkg" \
-                    || ts_note_failure "$id" "retry: npm install -g --prefix ~/.local $pkg"
+                    || ts_note_failure "$id" "retry: tstack config apps $id"
             else
                 # Deliberately no brew fallback for gemini: the `gemini-cli`
                 # formula is deprecated upstream and scheduled for removal on
@@ -932,12 +939,20 @@ ts_desktop_app_present() {
 }
 
 # The download URL of the first asset in <repo>'s latest release matching <regex>.
+# Exit 2 when the release could not be FETCHED at all (offline, DNS, the 60/h
+# unauthenticated rate limit), so a caller can tell that apart from a release
+# that genuinely has no such asset (exit 0, empty output) - the first is a
+# retryable failure, the second is not.
 _ts_github_latest_asset() {
-    curl -fsSL "https://api.github.com/repos/$1/releases/latest" 2>/dev/null \
+    local json
+    json="$(curl -fsSL "https://api.github.com/repos/$1/releases/latest" 2>/dev/null)" || return 2
+    [ -n "$json" ] || return 2
+    printf '%s\n' "$json" \
         | grep -oE '"browser_download_url":[[:space:]]*"[^"]+"' \
         | cut -d'"' -f4 \
         | grep -E "$2" \
         | head -n1
+    return 0
 }
 
 # uname -m spelled the two ways these release assets use: `deb` (amd64/arm64)
@@ -987,7 +1002,13 @@ _ts_desktop_migrate_legacy() {
     [ -f "$legacy/$id.AppImage" ] || return 0
     new="$(ts_desktop_appimage_dir)"
     mkdir -p "$new"
-    mv -f "$legacy/$id.AppImage" "$new/$id.AppImage" || return 0
+    if [ -e "$new/$id.AppImage" ]; then
+        # The new location already has one, and it is the one a re-install
+        # refreshes: the clone's copy can only be older. Drop it.
+        rm -f "$legacy/$id.AppImage"
+    else
+        mv -f "$legacy/$id.AppImage" "$new/$id.AppImage" || return 0
+    fi
     entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$id.desktop"
     # Match the stable SUFFIX, not the whole old path: the same directory can
     # be spelled differently (a symlinked $HOME, a changed XDG_DATA_HOME), and a
@@ -1011,7 +1032,10 @@ _ts_desktop_migrate_legacy() {
 # place, which is the update path.
 _ts_desktop_install_appimage() {
     local id="$1" url dir img apps
-    url="$(_ts_github_latest_asset "$(_ts_desktop_repo "$id")" "$(_ts_desktop_asset_re "$id" appimage)")"
+    if ! url="$(_ts_github_latest_asset "$(_ts_desktop_repo "$id")" "$(_ts_desktop_asset_re "$id" appimage)")"; then
+        ts_note_failure "$id" "could not read the latest $(_ts_desktop_repo "$id") release from GitHub (offline or rate-limited?); retry: tstack config apps $id"
+        return 0
+    fi
     if [ -z "$url" ]; then
         # Not a failure we can retry our way out of: upstream publishes no
         # AppImage (T3 Code dropped it after 0.1.9 and ships only a .deb). Say
@@ -1052,7 +1076,10 @@ EOF
 
 _ts_desktop_install_deb() {
     local id="$1" url tmp
-    url="$(_ts_github_latest_asset "$(_ts_desktop_repo "$id")" "$(_ts_desktop_asset_re "$id" deb)")"
+    if ! url="$(_ts_github_latest_asset "$(_ts_desktop_repo "$id")" "$(_ts_desktop_asset_re "$id" deb)")"; then
+        ts_note_failure "$id" "could not read the latest $(_ts_desktop_repo "$id") release from GitHub (offline or rate-limited?); retry: tstack config apps $id"
+        return 0
+    fi
     if [ -z "$url" ]; then
         ts_note_failure "$id" "no .deb in the latest $(_ts_desktop_repo "$id") release for $(uname -m)"
         return 0
