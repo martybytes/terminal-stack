@@ -61,6 +61,10 @@ save happily on a Mac and do nothing.
 - **`hook`** — reads the agent's last message out raw, truncated to `maxChars`.
   Blunt, but needs no instruction block.
 
+A **question** (AskUserQuestion, or a notification with its own text) is read as its
+first whole sentence, in every mode, never cut to `maxChars`. Only a question with no
+sentence end is capped, at 30 words.
+
 `self` **edits your instruction files.** `tstack config tts summarizer self` appends
 a marker-delimited block to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` so the
 agent knows to write that line; `tstack config tts summarizer template` removes it

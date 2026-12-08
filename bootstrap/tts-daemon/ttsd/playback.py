@@ -12,6 +12,40 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
+# The packaged exe is a PyInstaller onefile: it unpacks its native modules into
+# %TEMP%\_MEI<n> at start and imports them from there on first use. A daemon that
+# stays up for days outlives that directory once Windows' temp cleanup runs, and an
+# import that happens only then fails with "No module named 'winrt._winrt'". On
+# 12/01/2026 that turned every line for a week into the SAPI fallback voice. So the
+# player's modules are imported while the daemon starts, when the files are certainly
+# there; Python keeps them in memory after that.
+PRELOAD = (
+    "winrt.windows.foundation",
+    "winrt.windows.media.core",
+    "winrt.windows.media.playback",
+    "winrt.windows.media.control",
+    "mutagen",
+)
+
+
+def preload() -> list[str]:
+    """Import the player's native modules now. Returns the ones that failed.
+
+    comtypes and pycaw are deliberately not here: comtypes initializes COM on the
+    thread that first imports it, and the ducking thread relies on that.
+    """
+    import importlib
+
+    missing: list[str] = []
+    for name in PRELOAD:
+        try:
+            importlib.import_module(name)
+        except Exception as exc:  # noqa: BLE001 -- a missing module degrades, never raises
+            missing.append(name)
+            log.warning("could not preload %s: %s", name, exc)
+    return missing
+
+
 class Playback:
     def __init__(self) -> None:
         self.current_pid: int | None = None  # retained for AudioController API
@@ -59,6 +93,11 @@ class Playback:
             if stopped.is_set():
                 return True  # cut off on purpose; not a playback failure
             return completed and not failed.is_set()
+        except ModuleNotFoundError as exc:
+            log.warning("Windows MediaPlayer failed: %s. Its files under %%TEMP%% were "
+                        "probably cleaned up; restart the daemon (tstack config tts "
+                        "daemon restart) to get the normal voice back.", exc)
+            return False
         except Exception as exc:  # noqa: BLE001 — playback failure falls to SAPI upstream
             log.warning("Windows MediaPlayer failed: %s", exc)
             return False
