@@ -322,8 +322,9 @@ function dbx { db @args }
 #            Invoke-TsClaudeTitled) so Claude writes no title of
 #            its own. Without that pair this is pointless.
 function Set-TsTabTitle([string]$title) {
-    if ($env:WEZTERM_PANE) {
-        & wezterm.exe cli set-tab-title $title 2>$null
+    # Not inside herdr: its panes can inherit WEZTERM_PANE with no GUI behind it.
+    if ($env:WEZTERM_PANE -and -not ($env:HC_TERMINAL_ID -or $env:HC_TERMINAL_SOCKET -or $env:HERDR_ENV)) {
+        & wezterm.exe cli --no-auto-start set-tab-title $title 2>$null
     } elseif (-not $env:TMUX -and $title) {
         try { [Console]::Out.Write("$([char]27)]2;$title$([char]7)") } catch {}
     }
@@ -582,13 +583,13 @@ function Invoke-TsCodex {
     if ($parent -and $python -and (Test-Path -LiteralPath $helper) -and
         (Get-Command wezterm.exe -ErrorAction SilentlyContinue)) {
         $sidecarArgs = @(
-            'cli', 'split-pane', '--pane-id', $parent, '--bottom', '--cells', '3', '--',
+            'cli', '--no-auto-start', 'split-pane', '--pane-id', $parent, '--bottom', '--cells', '3', '--',
             'py.exe', '-3', $helper, 'dashboard', '--pane', $parent,
             '--cwd', $PWD.Path, '--launched-at', [string]$launched
         )
         $paneOutput = & wezterm.exe @sidecarArgs 2>$null
         if ($paneOutput -match '^\d+$') { $sidecar = $paneOutput.Trim() }
-        & wezterm.exe cli activate-pane --pane-id $parent 2>$null | Out-Null
+        & wezterm.exe cli --no-auto-start activate-pane --pane-id $parent 2>$null | Out-Null
     }
 
     $previousParent = $env:TS_CODEX_PARENT_PANE
@@ -621,7 +622,7 @@ function Invoke-TsCodex {
         $exitCode = $LASTEXITCODE
     } finally {
         if ($sidecar -and $sidecar -match '^\d+$') {
-            & wezterm.exe cli kill-pane --pane-id $sidecar 2>$null | Out-Null
+            & wezterm.exe cli --no-auto-start kill-pane --pane-id $sidecar 2>$null | Out-Null
         }
         if ($python -and $parent -and (Test-Path -LiteralPath $helper)) {
             & py.exe -3 $helper cleanup --pane $parent 2>$null | Out-Null

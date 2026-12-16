@@ -1,5 +1,9 @@
 param([Parameter(Mandatory)][ValidateSet('thinking','working','waiting','error')][string]$State)
 if (-not $env:WEZTERM_PANE) { return }
+# herdr panes can carry a WEZTERM_PANE inherited from elsewhere; there is no
+# WezTerm GUI behind them, and `wezterm cli` would auto-start a mux server and
+# block, hanging every Claude hook (and exit). Skip inside herdr.
+if ($env:HC_TERMINAL_ID -or $env:HC_TERMINAL_SOCKET -or $env:HERDR_ENV) { return }
 $project = if ($env:CLAUDE_PROJECT_DIR) {
     Split-Path -Leaf $env:CLAUDE_PROJECT_DIR
 } else {
@@ -8,7 +12,8 @@ $project = if ($env:CLAUDE_PROJECT_DIR) {
 # Bare project name only — no 'cc'/state prefix. WezTerm's format-tab-title
 # already shows the Claude icon and per-pane state dots (driven by the cc_state
 # user var below); a prefix would just waste tab width.
-& wezterm.exe cli set-tab-title $project 2>$null
+# --no-auto-start: fail fast when no GUI is listening instead of spawning a mux server and hanging.
+& wezterm.exe cli --no-auto-start set-tab-title $project 2>$null
 
 # Per-pane background tint by state (OSC 11; this pane only). Written to CONOUT$
 # so it reaches the WezTerm pane even though the hook's stdout is captured by Claude

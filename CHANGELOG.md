@@ -140,6 +140,7 @@ All notable changes captured here. Format loosely follows [Keep a Changelog](htt
 
 ### Fixed
 
+- **Claude Code no longer hangs inside herdr (12/16/2026, Windows).** herdr panes can carry a `WEZTERM_PANE` with no WezTerm GUI behind them. The tab-status hook and the `cc*` wrappers then ran `wezterm cli`, which auto-started a fresh `wezterm-mux-server` and blocked, so every prompt, tool call, `ccd` start and exit froze (and leaked one mux server per call). Both now skip WezTerm inside herdr (`HC_TERMINAL_ID`/`HC_TERMINAL_SOCKET`/`HERDR_ENV`), and every `wezterm cli` call passes `--no-auto-start`, so it fails in milliseconds when no GUI is listening.
 - **Windows install summary: desktop apps report correctly and are never launched
   (11/16/2026).** The summary ran `herdr-app --version` and `-V` against a GUI app,
   which can open its window; desktop apps now report `installed (desktop app)`
